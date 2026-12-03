@@ -59,15 +59,6 @@ if (twMiss.length) {
 
 /* ---- US: several public quote endpoints, first one that answers wins ---- */
 const US_SOURCES = [
-  ['Yahoo', async s => {
-    for (const host of ['query1', 'query2']) {
-      try {
-        const j = await get(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1d&interval=1d`);
-        const m = j.chart.result[0].meta;
-        if (m.regularMarketPrice > 0) return { p: m.regularMarketPrice, prev: m.chartPreviousClose || m.previousClose || null, t: (m.regularMarketTime || 0) * 1000 || Date.now() };
-      } catch (e) { if (host === 'query2') throw e; }
-    }
-  }],
   ['CNBC', async s => {
     const j = await get(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${encodeURIComponent(s)}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1`);
     const q = ((j.FormattedQuoteResult || {}).FormattedQuote || [])[0] || {};
@@ -79,6 +70,15 @@ const US_SOURCES = [
     const d = (j.data || {}).primaryData || {};
     const p = num(d.lastSalePrice), ch = num(d.netChange);
     if (p > 0) return { p, prev: Number.isFinite(ch) ? +(p - ch).toFixed(4) : null, t: Date.now() };
+  }],
+  ['Yahoo', async s => {
+    for (const host of ['query1', 'query2']) {
+      try {
+        const j = await get(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1d&interval=1d`);
+        const m = j.chart.result[0].meta;
+        if (m.regularMarketPrice > 0) return { p: m.regularMarketPrice, prev: m.chartPreviousClose || m.previousClose || null, t: (m.regularMarketTime || 0) * 1000 || Date.now() };
+      } catch (e) { if (host === 'query2') throw e; }
+    }
   }]
 ];
 for (const s of list.us) {
@@ -100,14 +100,16 @@ if (usMiss.length) try {
 
 /* ---- USD/TWD ---- */
 try {
-  const j = await get('https://query1.finance.yahoo.com/v8/finance/chart/TWD%3DX?range=1d&interval=1d');
-  const m = j.chart.result[0].meta;
-  if (m.regularMarketPrice > 0) out.fx.USDTWD = { p: m.regularMarketPrice, t: (m.regularMarketTime || 0) * 1000 || Date.now(), src: 'Yahoo' };
-  else throw new Error('no price');
+  const j = await get('https://open.er-api.com/v6/latest/USD');
+  if (j.rates && j.rates.TWD > 0) out.fx.USDTWD = { p: j.rates.TWD, t: (j.time_last_update_unix || 0) * 1000 || Date.now(), src: 'ExchangeRate-API' };
+  else throw new Error('no TWD rate');
 } catch (e) {
-  log('Yahoo FX failed:', e.message);
-  try { const j = await get('https://open.er-api.com/v6/latest/USD'); if (j.rates && j.rates.TWD > 0) out.fx.USDTWD = { p: j.rates.TWD, t: (j.time_last_update_unix || 0) * 1000 || Date.now(), src: 'ExchangeRate-API' }; }
-  catch (e2) { log('ExchangeRate-API failed:', e2.message); }
+  log('ExchangeRate-API failed:', e.message);
+  try {
+    const j = await get('https://query1.finance.yahoo.com/v8/finance/chart/TWD%3DX?range=1d&interval=1d');
+    const m = j.chart.result[0].meta;
+    if (m.regularMarketPrice > 0) out.fx.USDTWD = { p: m.regularMarketPrice, t: (m.regularMarketTime || 0) * 1000 || Date.now(), src: 'Yahoo' };
+  } catch (e2) { log('Yahoo FX failed:', e2.message); }
 }
 
 console.error(`TW ${fresh.tw.size}/${list.tw.length} fresh, US ${fresh.us.size}/${list.us.length} fresh, FX ${out.fx.USDTWD ? out.fx.USDTWD.p : 'none'}`);
