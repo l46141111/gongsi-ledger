@@ -1,5 +1,5 @@
 /* 公私分明記帳 service worker: offline app shell. Bump VERSION on every release. */
-const VERSION = 'gongsi-v1.6.0';
+const VERSION = 'gongsi-v1.6.1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './fonts/barlow-semi-condensed-latin-500-normal.woff2', './fonts/barlow-semi-condensed-latin-700-normal.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

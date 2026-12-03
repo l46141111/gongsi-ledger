@@ -74,8 +74,11 @@ App 會依「公私規則」自動分成工作室或個人，匯入後可以：
 - 填每月扣款日（可以填好幾天，例如 `7, 21`）和每次金額，到了那天打開 App 會自動記一筆支出
 - 填證券 App 上的股數和總成本，總覽的「股票」卡片會顯示市值、未實現損益、報酬率
 - 定期定額買到的股數用扣款當時的股價估算；偶爾照證券 App 的庫存重填一次就會校正
-- 股價來源：台股用臺灣證券交易所公開資料（盤中即時，抓不到時用最近收盤價），美股用 Stooq（延遲報價），美元匯率用 ExchangeRate-API。只會送出股票代號
-- 美股一直抓不到時，可以在同一頁填 Finnhub 的免費金鑰當備用來源
+- 股價怎麼來：證交所的資料不允許網頁直接讀取，所以由這個專案的 GitHub Actions（`.github/workflows/quotes.yml`）定時抓，台股盤中每 20 分鐘、美股盤中每 30 分鐘，存成 `quotes` 分支裡的 `quotes.json`，App 再讀這份檔案
+- 來源：證交所即時資料（抓不到用證交所、櫃買中心收盤價），美股和美元匯率用 Yahoo Finance（抓不到用 Stooq、ExchangeRate-API）
+- 要看清單以外的股票：把代號加進 `quotes-symbols.json`
+- GitHub 會暫停 60 天沒有任何更新的專案的排程；被暫停時到 Actions 頁面按「Enable workflow」就會恢復
+- 美股一直抓不到時，可以在 App 同一頁填 Finnhub 的免費金鑰當備用來源
 - 股價僅供參考，以證券 App 為準
 
 ## 固定收支的結束日
@@ -96,6 +99,7 @@ App 會依「公私規則」自動分成工作室或個人，匯入後可以：
 |---|---|
 | `index.html` | 整個 App（畫面、計算、匯入、備份） |
 | `manifest.webmanifest` | 加到主畫面用的名稱、圖示 |
+| `quotes-symbols.json`、`scripts/quotes.mjs`、`.github/workflows/quotes.yml` | 定時抓股價給 App 讀 |
 | `sw.js` | 離線快取 |
 | `icons/` | App 圖示 |
 | `fonts/` | 數字用的 Barlow Semi Condensed 字型（SIL Open Font License，授權在 `OFL-Barlow.txt`） |

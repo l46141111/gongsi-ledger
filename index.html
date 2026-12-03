@@ -2282,7 +2282,21 @@ async function fetchT(url, ms = 9000) {
 }
 const numOf = x => { const v = parseFloat(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(v) ? v : NaN; };
 const mdhm = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function feedURL() {
+  if (S.settings.quoteFeed) return S.settings.quoteFeed;
+  const host = location.hostname, seg = location.pathname.split('/').filter(Boolean)[0];
+  return host.endsWith('.github.io') && seg ? `https://raw.githubusercontent.com/${host.split('.')[0]}/${seg}/quotes/quotes.json` : null;
+}
 const QUOTES = {
+  async feed(tw, us) {
+    const url = feedURL(); if (!url) return {};
+    const j = await (await fetchT(`${url}?t=${Math.floor(Date.now() / 60000)}`)).json(), out = {};
+    const when = q => q.close ? `${new Date(q.t).getMonth() + 1}/${new Date(q.t).getDate()} 收盤` : mdhm(q.t);
+    for (const x of tw) { const q = (j.tw || {})[x]; if (q && q.p > 0) out['TW:' + x] = { p: q.p, prev: q.prev || null, t: q.t, when: when(q), src: q.src || '證交所', name: q.name || '' }; }
+    for (const x of us) { const q = (j.us || {})[x]; if (q && q.p > 0) out['US:' + x] = { p: q.p, prev: q.prev || null, t: q.t, when: when(q), src: q.src || '' }; }
+    const fx = (j.fx || {}).USDTWD; if (fx && fx.p > 0) out.FX_USDTWD = { p: fx.p, t: fx.t, src: fx.src || '' };
+    return out;
+  },
   async twLive(syms) {
     const ch = syms.flatMap(x => [`tse_${x}.tw`, `otc_${x}.tw`]).join('|');
     const j = await (await fetchT(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(ch)}&json=1&delay=0&_=${Date.now()}`)).json();
@@ -2340,16 +2354,21 @@ async function refreshQuotes(manual) {
   const got = {}, fail = [], at = Date.now();
   const put = (pre, o) => { for (const [k, v] of Object.entries(o)) got[pre + k] = Object.assign(v, { at }); };
   try {
-    if (tw.length) {
-      try { put('TW:', await QUOTES.twLive(tw)); } catch (e) { /* fall back to the daily close */ }
-      const miss = tw.filter(x => !got['TW:' + x]);
+    // 1) the prices file the repo's GitHub Action keeps updated (works around the exchanges' missing CORS)
+    try { put('', await QUOTES.feed(tw, us)); } catch (e) { /* fall back to direct sources */ }
+    // 2) direct sources from the phone for anything still missing
+    const twMiss = tw.filter(x => !got['TW:' + x]);
+    if (twMiss.length) {
+      try { put('TW:', await QUOTES.twLive(twMiss)); } catch (e) { /* usually blocked by CORS */ }
+      const miss = twMiss.filter(x => !got['TW:' + x]);
       if (miss.length) try { put('TW:', await QUOTES.twClose(miss)); } catch (e) { /* reported below */ }
     }
     if (us.length) {
-      try { put('US:', await QUOTES.usStooq(us)); } catch (e) { /* try Finnhub */ }
+      const usMiss = us.filter(x => !got['US:' + x]);
+      if (usMiss.length) try { put('US:', await QUOTES.usStooq(usMiss)); } catch (e) { /* try Finnhub */ }
       const miss = us.filter(x => !got['US:' + x]);
       if (miss.length && S.settings.finnhub) try { put('US:', await QUOTES.usFinnhub(miss, S.settings.finnhub)); } catch (e) { /* reported below */ }
-      try { got.FX_USDTWD = Object.assign(await QUOTES.fx(), { at }); } catch (e) { fail.push('美元匯率'); }
+      if (!got.FX_USDTWD) try { got.FX_USDTWD = Object.assign(await QUOTES.fx(), { at }); } catch (e) { fail.push('美元匯率'); }
     }
   } finally {
     for (const x of tw) if (!got['TW:' + x]) fail.push(x);
@@ -2414,7 +2433,7 @@ function viewStocks() {
   const key = h('input', { value: S.settings.finnhub || '', placeholder: '選填', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   wrap.append(h('div', { class: 'card' },
     h('div', { style: { fontWeight: 650, marginBottom: '6px' }, text: '股價從哪裡來' }),
-    h('p', { class: 'note small', style: { marginTop: 0 }, text: '台股：臺灣證券交易所的公開資料，盤中是即時價，抓不到時用最近的收盤價。美股：Stooq 的報價（會延遲）。美元匯率：ExchangeRate-API。只會送出股票代號，你的帳務不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
+    h('p', { class: 'note small', style: { marginTop: 0 }, text: '這個 App 的 GitHub 專案會定時抓股價（台股盤中每 20 分鐘、美股盤中每 30 分鐘，來源是證交所、櫃買中心、Yahoo Finance），App 再去讀那份檔案。要加清單以外的股票，改專案裡的 quotes-symbols.json。只會讀取股價，你的帳務不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
     h('label', { class: 'field' }, h('span', { text: '美股一直抓不到時才需要：Finnhub 免費金鑰' }), key),
     h('button', { class: 'btn', onclick: () => { S.settings.finnhub = key.value.trim(); save(); toast('已儲存'); refreshQuotes(true); }, text: '儲存並更新股價' })));
   return wrap;
@@ -2439,7 +2458,7 @@ function editHolding(hd0) {
   const pay = h('select', {}, live.map(a => h('option', { value: a.id, selected: hd.pay === a.id ? true : null, text: `${ACC_EMOJI[a.type]} ${a.name}` })));
   const cats = S.categories.filter(c => c.scope === 'per' && c.kind === 'expense' && !c.archived);
   const defCat = hd.cat || (cats.find(c => c.name === 'ETF') || {}).id || '';
-  const cat = h('select', {}, h('option', { value: '', text: '📈 ETF（沒有的話會新增）' }), cats.map(c => h('option', { value: c.id, selected: defCat === c.id ? true : null, text: `${c.emoji} ${c.name}` })));
+  const cat = h('select', {}, cats.some(c => c.name === 'ETF') ? null : h('option', { value: '', text: '📈 ETF（新增這個類別）' }), cats.map(c => h('option', { value: c.id, selected: defCat === c.id ? true : null, text: `${c.emoji} ${c.name}` })));
   const on = h('input', { type: 'checkbox', checked: hd.dca.on !== false });
   const body = h('div', {},
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '代號' }), sym), h('div', { class: 'field' }, h('span', { text: '市場' }), mktSeg)),

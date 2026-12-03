@@ -1,0 +1,43 @@
+name: 更新股價
+
+# Prices for the app's 股票 card. Times are UTC (Taipei = UTC+8).
+on:
+  schedule:
+    - cron: '*/20 1-5 * * 1-5'   # 台股盤中（台北 09:00–13:59）
+    - cron: '50 5 * * 1-5'       # 台股收盤後
+    - cron: '*/30 14-20 * * 1-5' # 美股盤中（台北 22:00–04:59）
+    - cron: '30 21 * * 1-5'      # 美股收盤後（台北 05:30）
+  push:
+    branches: [main]
+    paths: [quotes-symbols.json, scripts/quotes.mjs, .github/workflows/quotes.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: quotes
+  cancel-in-progress: false
+
+jobs:
+  quotes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 抓股價
+        run: node scripts/quotes.mjs > /tmp/quotes.json
+      - name: 存到 quotes 分支（每次只留一個版本）
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/out && cp /tmp/quotes.json /tmp/out/quotes.json && cd /tmp/out
+          git init -q -b quotes
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add quotes.json
+          git commit -q -m "股價 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" quotes

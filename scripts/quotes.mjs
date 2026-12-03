@@ -1,0 +1,92 @@
+// Fetches reference prices for the app. Runs in GitHub Actions (server side, so the
+// exchanges' missing CORS headers don't matter) and prints quotes.json to stdout.
+// Each source is optional: anything that fails keeps the previous value.
+import { readFile } from 'node:fs/promises';
+
+const repo = process.env.GITHUB_REPOSITORY || '';
+const list = JSON.parse(await readFile(new URL('../quotes-symbols.json', import.meta.url), 'utf8'));
+const HEADERS = { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', Accept: '*/*' };
+const log = (...a) => console.error(...a);
+
+async function get(url, type = 'json', ms = 20000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch(url, { headers: HEADERS, signal: c.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return type === 'json' ? await r.json() : await r.text();
+  } finally { clearTimeout(t); }
+}
+const num = x => { const v = parseFloat(String(x ?? '').replace(/,/g, '')); return Number.isFinite(v) ? v : NaN; };
+const chunks = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+
+let prev = {};
+if (repo) try { prev = await get(`https://raw.githubusercontent.com/${repo}/quotes/quotes.json?t=${Date.now()}`); } catch (e) { log('no previous quotes.json:', e.message); }
+const out = { updated: new Date().toISOString(), tw: { ...(prev.tw || {}) }, us: { ...(prev.us || {}) }, fx: { ...(prev.fx || {}) } };
+const fresh = { tw: new Set(), us: new Set() };
+
+/* ---- Taiwan: TWSE realtime (listed + OTC), then the official daily closes ---- */
+try {
+  for (const part of chunks(list.tw, 20)) {
+    const ch = part.flatMap(s => [`tse_${s}.tw`, `otc_${s}.tw`]).join('|');
+    const j = await get(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(ch)}&json=1&delay=0&_=${Date.now()}`);
+    const first = x => num(String(x || '').split('_')[0]);
+    for (const m of j.msgArray || []) {
+      const y = num(m.y); let p = num(m.z);
+      if (!(p > 0)) { const b = first(m.b), a = first(m.a); p = b > 0 && a > 0 ? (a + b) / 2 : b > 0 ? b : a > 0 ? a : y; }
+      const d = String(m.d || ''), tm = String(m.t || '');
+      const t = /^\d{8}$/.test(d) && /^\d{2}:\d{2}/.test(tm) ? Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T${tm.slice(0, 8)}+08:00`) : (+m.tlong || Date.now());
+      if (m.c && p > 0) { out.tw[m.c] = { p, prev: y > 0 ? y : null, t, name: m.n || '', src: '證交所' }; fresh.tw.add(m.c); }
+    }
+  }
+} catch (e) { log('TWSE realtime failed:', e.message); }
+const twMiss = list.tw.filter(s => !fresh.tw.has(s));
+if (twMiss.length) {
+  try {
+    const j = await get('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL');
+    for (const r of j) if (twMiss.includes(r.Code)) {
+      const p = num(r.ClosingPrice), ch = num(r.Change);
+      if (p > 0) { out.tw[r.Code] = { p, prev: Number.isFinite(ch) ? +(p - ch).toFixed(4) : null, t: Date.now(), close: true, name: r.Name || '', src: '證交所收盤' }; fresh.tw.add(r.Code); }
+    }
+  } catch (e) { log('TWSE daily failed:', e.message); }
+  try {
+    const j = await get('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes');
+    for (const r of j) { const code = r.SecuritiesCompanyCode; if (!twMiss.includes(code) || fresh.tw.has(code)) continue;
+      const p = num(r.Close), ch = num(r.Change);
+      if (p > 0) { out.tw[code] = { p, prev: Number.isFinite(ch) ? +(p - ch).toFixed(4) : null, t: Date.now(), close: true, name: r.CompanyName || '', src: '櫃買中心收盤' }; fresh.tw.add(code); } }
+  } catch (e) { log('TPEx daily failed:', e.message); }
+}
+
+/* ---- US: Yahoo Finance chart meta, then Stooq ---- */
+for (const s of list.us) {
+  try {
+    const j = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1d&interval=1d`);
+    const m = j.chart.result[0].meta;
+    if (m.regularMarketPrice > 0) { out.us[s] = { p: m.regularMarketPrice, prev: m.chartPreviousClose || m.previousClose || null, t: (m.regularMarketTime || 0) * 1000 || Date.now(), src: 'Yahoo' }; fresh.us.add(s); }
+  } catch (e) { log(`Yahoo ${s} failed:`, e.message); }
+}
+const usMiss = list.us.filter(s => !fresh.us.has(s));
+if (usMiss.length) try {
+  const txt = await get(`https://stooq.com/q/l/?s=${usMiss.map(s => s.toLowerCase() + '.us').join('+')}&f=sd2t2ohlcv&h&e=csv`, 'text');
+  const rows = txt.trim().split(/\r?\n/).map(l => l.split(','));
+  const head = rows.shift().map(x => x.trim().toLowerCase()), ix = k => head.indexOf(k);
+  for (const r of rows) {
+    const s = String(r[ix('symbol')] || '').replace(/\.us$/i, '').toUpperCase(), p = num(r[ix('close')]);
+    if (s && p > 0) { out.us[s] = { p, prev: out.us[s] && out.us[s].p !== p ? out.us[s].p : null, t: Date.now(), close: true, src: 'Stooq' }; fresh.us.add(s); }
+  }
+} catch (e) { log('Stooq failed:', e.message); }
+
+/* ---- USD/TWD ---- */
+try {
+  const j = await get('https://query1.finance.yahoo.com/v8/finance/chart/TWD%3DX?range=1d&interval=1d');
+  const m = j.chart.result[0].meta;
+  if (m.regularMarketPrice > 0) out.fx.USDTWD = { p: m.regularMarketPrice, t: (m.regularMarketTime || 0) * 1000 || Date.now(), src: 'Yahoo' };
+  else throw new Error('no price');
+} catch (e) {
+  log('Yahoo FX failed:', e.message);
+  try { const j = await get('https://open.er-api.com/v6/latest/USD'); if (j.rates && j.rates.TWD > 0) out.fx.USDTWD = { p: j.rates.TWD, t: (j.time_last_update_unix || 0) * 1000 || Date.now(), src: 'ExchangeRate-API' }; }
+  catch (e2) { log('ExchangeRate-API failed:', e2.message); }
+}
+
+log(`TW ${fresh.tw.size}/${list.tw.length} fresh, US ${fresh.us.size}/${list.us.length} fresh, FX ${out.fx.USDTWD ? out.fx.USDTWD.p : 'none'}`);
+if (!fresh.tw.size && !fresh.us.size && !Object.keys(prev).length) process.exitCode = 1;
+process.stdout.write(JSON.stringify(out));
