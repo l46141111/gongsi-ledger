@@ -174,7 +174,8 @@ main{padding:4px 14px calc(120px + var(--safe-b));max-width:760px;margin:0 auto}
 
 /* ---------- accounts ---------- */
 .acc-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair);width:100%;text-align:left}
-.acc-row:first-of-type{border-top:0}
+.acc-row:first-of-type,.acc-group+.acc-row{border-top:0}
+.acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash)}
 .acc-ic .own{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:var(--biz);border:2px solid var(--surface)}
@@ -283,6 +284,7 @@ main{padding:4px 14px calc(120px + var(--safe-b));max-width:760px;margin:0 auto}
 .amount .expr{font-family:var(--num);font-size:14px;color:var(--ink-2);min-height:18px;font-variant-numeric:tabular-nums}
 .amount .val{font-family:var(--num);font-size:46px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .cats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
+.cat-tabs{margin:2px 0 8px}.cat-tabs .seg{display:inline-flex}
 .cat{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border-radius:14px;font-size:12px;border:1.5px solid transparent;min-width:0}
 .cat .e{font-size:25px;line-height:1.2;width:46px;height:46px;border-radius:15px;background:var(--surface-2);display:flex;align-items:center;justify-content:center}
 .cat .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1171,14 +1173,20 @@ function accountsCard() {
   const sv = stocksValue();
   if (sv) card.append(h('div', { class: 'small muted', style: { marginBottom: '6px' }, text: `另有股票市值 ${money(Math.round(sv))}，加起來 ${money(Math.round(nw + sv))}` }));
   const list = h('div');
-  for (const a of liveAccounts()) {
+  const live = liveAccounts(), types = Object.keys(ACC_TYPES).filter(k => live.some(a => a.type === k));
+  const GROUP = { cash: '現金', bank: '銀行', credit: '信用卡', ewallet: '電子支付', stock: '股票投資', venture: '投資項目', receivable: '應收款', payable: '應付款', other: '其他' };
+  for (const a of types.flatMap(k => live.filter(x => x.type === k))) {
+    if (types.length > 1 && (list.lastElementChild ? list.lastElementChild.dataset.type !== a.type : true)) {
+      const sum = live.filter(x => x.type === a.type && !x.exclude).reduce((sm, x) => sm + (bal.get(x.id) || 0), 0);
+      list.append(h('div', { class: 'acc-group' }, h('span', { text: GROUP[a.type] || a.type }), h('span', { class: 'num', text: `${sum < 0 ? '負債' : '資產'} ${money(Math.abs(sum))}` })));
+    }
     const b = bal.get(a.id) || 0;
     const cyc = creditCycle(a);
     const vst = a.type === 'venture' ? ventureStats(a) : null;
-    const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : cyc ? `本期刷了 ${money(cyc.spent)}，${+cyc.end.slice(5, 7)}/${+cyc.end.slice(8)} 結帳` : (a.owner === 'biz' ? '工作室帳戶' : ACC_TYPES[a.type] || '') + (a.exclude ? '，不計入淨資產' : '');
-    list.append(h('button', { class: 'acc-row', onclick: () => goList({ acc: a.id }) },
+    const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : cyc ? `本期刷了 ${money(cyc.spent)}，${+cyc.end.slice(5, 7)}/${+cyc.end.slice(8)} 結帳` : [a.owner === 'biz' ? '工作室帳戶' : '', a.exclude ? '不計入淨資產' : ''].filter(Boolean).join('，');
+    list.append(h('button', { class: 'acc-row', 'data-type': a.type, onclick: () => goList({ acc: a.id }) },
       h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
-      h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), h('div', { class: 'small muted ellip', text: sub })),
+      h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), sub ? h('div', { class: 'small muted ellip', text: sub }) : null),
       h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) })));
   }
   card.append(list);
@@ -1410,6 +1418,16 @@ function openEditor(t0, preset = {}) {
   let photos = t0 && t0.photos ? t0.photos.slice() : [];
   const added = [], removed = [];
   let committed = false;
+  const freqCache = new Map();
+  const freqCats = (scope, kind) => {
+    const key = scope + kind;
+    if (!freqCache.has(key)) {
+      const since = ds(new Date(Date.now() - 180 * 864e5)), cnt = new Map();
+      for (const t of S.txns) if (t.type === kind && t.date >= since) { const c = catMap.get(t.cat); if (c && c.scope === scope && !c.archived) cnt.set(c.id, (cnt.get(c.id) || 0) + 1); }
+      freqCache.set(key, [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id]) => catMap.get(id)));
+    }
+    return freqCache.get(key);
+  };
   const refund = !!(src && src.amount < 0);
   let expr = src ? String(Math.abs(src.amount)) : (preset.amount ? String(r2(preset.amount)) : '');
   const lastKey = () => st.type === 'transfer' ? 'transfer' : st.scope + '-' + st.type;
@@ -1465,13 +1483,18 @@ function openEditor(t0, preset = {}) {
     scroll.append(h('div', { class: 'amount' }, refund ? h('div', { class: 'small muted', text: '這筆是退款，會從支出扣掉' }) : null, amountExpr, amountVal));
     updateAmount();
     if (st.type !== 'transfer') {
-      const cats = sortedCats(st.scope, st.type);
+      const all = sortedCats(st.scope, st.type), freq = freqCats(st.scope, st.type);
+      const useFreq = freq.length >= 4 && all.length > 10;
+      const tab = useFreq ? (S.settings.catTab || 'freq') : 'all';
+      let cats = tab === 'freq' ? freq.slice() : all;
+      if (tab === 'freq' && st.cat && !cats.some(c => c.id === st.cat)) { const c = catMap.get(st.cat); if (c) cats.push(c); }
+      if (useFreq) scroll.append(h('div', { class: 'cat-tabs' }, seg([['freq', '常用'], ['all', `全部 ${all.length}`]], tab, v => { S.settings.catTab = v; save(); draw(); })));
       scroll.append(h('div', { class: 'cats' },
         cats.map(c => h('button', { class: 'cat' + (st.cat === c.id ? ' on ' + st.scope : ''), onclick: () => { st.cat = c.id; draw(); } }, h('span', { class: 'e', text: c.emoji }), h('span', { class: 'nm', text: c.name }))),
         h('button', { class: 'cat', onclick: () => {
           const name = (prompt(`新增「${SCOPE[st.scope]}・${KIND[st.type]}」類別名稱`) || '').trim();
           if (!name) return;
-          const c = { id: uid(), scope: st.scope, kind: st.type, emoji: guessEmoji(name, st.scope, st.type), name, order: cats.length, archived: false };
+          const c = { id: uid(), scope: st.scope, kind: st.type, emoji: guessEmoji(name, st.scope, st.type), name, order: all.length, archived: false };
           S.categories.push(c); reindex(); st.cat = c.id; save(); draw();
         } }, h('span', { class: 'e', text: '＋' }), h('span', { class: 'nm muted', text: '新增' }))));
     }
@@ -2856,9 +2879,12 @@ function guessAccType(n) {
   return 'other';
 }
 function guessEmoji(n, scope, kind) {
-  const rules = [[/進貨|進貨|補貨|卡牌/, '📦'], [/運費|物流|郵寄|寄件/, '🚚'], [/手續費|平台費/, '🧾'], [/包材|耗材/, '🛍️'], [/卡拍拍/, '🃏'], [/面交/, '🤝'], [/露天|蝦皮|賣貨便/, '🛒'],
-    [/餐|食|飯|飲|咖啡/, '🍱'], [/交通|車|捷運|油/, '🚌'], [/日用|生活/, '🧴'], [/娛樂|遊戲|抽卡/, '🎮'], [/收藏/, '🎴'], [/房|租|居住|水電/, '🏠'], [/電信|電話|網路|手機/, '📱'],
-    [/衣|服飾/, '👕'], [/學|書|課/, '📚'], [/醫|藥/, '💊'], [/禮|紅包|人情/, '🎁'], [/購物/, '🛍️'], [/旅/, '✈️'], [/薪/, '💼'], [/獎/, '🎓'], [/股|投資|利息/, '📈']];
+  const rules = [[/進貨|補貨|卡牌/, '📦'], [/運費|物流|郵寄|寄件/, '🚚'], [/手續費|平台費/, '🧾'], [/包材|耗材/, '🛍️'], [/卡拍拍/, '🃏'], [/面交/, '🤝'], [/露天|蝦皮|賣貨便/, '🛒'],
+    [/車馬/, '🚕'], [/租屋補助|補助/, '🏠'], [/紅包/, '🧧'], [/生活費/, '🤲'], [/中獎|發票|彩券/, '🎫'], [/退款|退費/, '↩️'], [/回饋/, '💰'], [/工資|薪/, '💼'], [/利息/, '💹'],
+    [/ETF|基金|股票|股|投資|理財/, '📈'], [/機車|摩托|加油|油錢/, '🛵'], [/3C|電腦|耳機|相機/, '💻'], [/文具|筆記|筆/, '✏️'], [/美容|美髮|剪髮|保養|化妝/, '💇'], [/家人|孝親|家用/, '👨‍👩‍👧'],
+    [/礦物|寶石|石頭/, '💎'], [/社交|聚會|聚餐|交際/, '🥂'], [/捐/, '💝'], [/稅|保險/, '🧾'], [/表演|演唱|音樂|樂團|樂器/, '🎸'], [/代墊|差旅/, '👜'], [/旅行|旅遊|旅/, '🏖️'],
+    [/飲食|餐|食|飯|飲|咖啡/, '🍔'], [/交通|車|捷運|公車|高鐵/, '🚌'], [/日用|生活/, '🧴'], [/娛樂|遊戲|抽卡|電影/, '🎮'], [/收藏/, '🎴'], [/房|租|居住|水電|物業/, '🏠'], [/通信|電信|電話|網路|手機/, '📱'],
+    [/衣|服飾|鞋/, '👕'], [/教育|學費|課程|補習|學|書|課/, '🎓'], [/醫|藥|診/, '💊'], [/禮|人情/, '🎁'], [/購物/, '🛍️'], [/獎/, '🎓'], [/家/, '🏡']];
   for (const [re, e] of rules) if (re.test(n)) return e;
   return kind === 'income' ? '💰' : scope === 'biz' ? '📦' : '🏷️';
 }
