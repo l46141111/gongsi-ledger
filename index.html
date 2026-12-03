@@ -452,7 +452,7 @@ function defaultState() {
   add('per', 'expense', [['🍱', '餐飲'], ['🚌', '交通'], ['🧴', '日用品'], ['🎮', '娛樂'], ['🎴', '收藏'], ['🏠', '居住'], ['📱', '電信網路'], ['👕', '服飾'], ['📚', '學業'], ['💊', '醫療'], ['🎁', '人情'], ['🧩', '其他']]);
   add('per', 'income', [['💼', '薪資'], ['🎓', '獎助學金'], ['📈', '投資收益'], ['🧧', '其他收入']]);
   return {
-    v: 2, accounts, categories, txns: [], recurring: [], annual: [], imports: [], rules: defaultRules(), goals: [], lines: DEFAULT_LINES(),
+    v: 2, accounts, categories, txns: [], recurring: [], annual: [], imports: [], rules: defaultRules(), goals: [], lines: DEFAULT_LINES(), holdings: [], quotes: {},
     budgets: { perTotal: 0, bizGoal: 0, cat: {}, custom: [] },
     settings: { hide: false, lastBackup: null, last: {}, lastScope: 'per', onboarded: false, monthStart: 1, weekStart: 0, lock: null, remindDays: 5, settleFrom: `${new Date().getFullYear()}-01-01` }
   };
@@ -664,7 +664,9 @@ function runRecurring() {
     let guard = 0;
     while (r.next <= today && guard++ < 400) {
       if (r.end && r.next > r.end) { r.active = false; break; }
-      S.txns.push({ id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id });
+      const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
+      if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount); } }
+      S.txns.push(t);
       n++; r.next = nextDate(r.next, r.freq, r.day);
     }
   }
@@ -816,7 +818,7 @@ function catBars(map, scope, kind, o = {}) {
 }
 
 /* ============ top bar & tabs ============ */
-const PAGE_TITLES = { lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原' };
+const PAGE_TITLES = { stocks: '股票與定期定額', lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原' };
 /* ============ icons (inline SVG, constant markup only) ============ */
 const ICONS = {
   home: '<rect x="3" y="6.5" width="9.5" height="13" rx="2"/><rect x="12" y="4.5" width="9.5" height="13" rx="2" transform="rotate(9 16.75 11)"/>',
@@ -889,7 +891,7 @@ function render(o = {}) {
   reindex();
   const y = window.scrollY;
   renderTop();
-  const views = { lines: viewLines, home: viewHome, list: viewList, cash: viewCash, annual: viewAnnual, year: viewYear, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup };
+  const views = { stocks: viewStocks, lines: viewLines, home: viewHome, list: viewList, cash: viewCash, annual: viewAnnual, year: viewYear, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup };
   const key = U.page || U.tab;
   document.body.classList.toggle('home', key === 'home');
   document.documentElement.classList.toggle('cm-intl', S.settings.colorMode === 'intl');
@@ -912,6 +914,8 @@ function viewHome() {
   wrap.append(h('div', { class: 'grid2' }, bizCard(sum.biz, p, list), perCard(sum.per, p, list)));
   wrap.append(accountsCard());
   const vc = venturesCard(); if (vc) wrap.append(vc);
+  const sc = stocksCard(); if (sc) wrap.append(sc);
+  if (S.holdings.length && navigator.onLine !== false && !U.quoting && Date.now() - (S.settings.quoteAt || 0) > 10 * 60e3) setTimeout(() => refreshQuotes(false), 60);
   const gc = goalsCard(); if (gc) wrap.append(gc);
   wrap.append(trendCard(), recentCard(list));
   return wrap;
@@ -1164,6 +1168,8 @@ function accountsCard() {
   card.append(h('div', { class: 'card-head' }, h('span', { class: 'tag', text: '帳戶' }), h('button', { class: 'link', onclick: () => { U.page = 'accounts'; render(); }, text: '管理' })));
   const nw = netWorth(bal);
   card.append(h('div', { class: 'muted small', style: { marginTop: '6px' }, text: '淨資產' }), h('div', { class: 'mid ' + (nw < 0 ? 'neg' : ''), style: { marginBottom: '4px' }, text: money(nw) }));
+  const sv = stocksValue();
+  if (sv) card.append(h('div', { class: 'small muted', style: { marginBottom: '6px' }, text: `另有股票市值 ${money(Math.round(sv))}，加起來 ${money(Math.round(nw + sv))}` }));
   const list = h('div');
   for (const a of liveAccounts()) {
     const b = bal.get(a.id) || 0;
@@ -1929,6 +1935,7 @@ function viewSettings() {
       li('🗂️', 'orange', '類別', '工作室與個人的收支類別、合併、排序', go('categories')),
       li('🎯', 'green', '預算與存錢目標', '總預算、類別預算、自訂預算、營收目標、存錢目標', go('budget')),
       li('🔁', 'violet', '固定收支', `${S.recurring.filter(r => r.active).length} 個進行中，每月、每週的房租、電信費`, go('recurring')),
+      li('📈', 'red', '股票與定期定額', S.holdings.length ? S.holdings.map(x => x.sym).join('、') + '，' + (S.holdings.some(x => x.dca && x.dca.amount > 0) ? '扣款日自動記帳' : '沒有定期定額') : '0050、VOO 這類定期定額，看即時股價和損益', go('stocks')),
       li('🗓️', 'red', '年度固定支出', S.annual.length ? `${S.annual.filter(a => a.active).length} 項，一年 ${money(annualTotals().all)}` : '保險、強制險、牌照稅這類一年一次的錢', go('annual')),
       li('⇄', 'teal', '公私往來', '還要轉多少進公司帳、從哪天開始算', openSettlement)),
     h('div', { class: 'li-label', text: '資料' }),
@@ -2229,6 +2236,248 @@ function venturesCard() {
         h('button', { class: 'btn sm', onclick: () => goList({ acc: a.id }), text: '看往來' }))));
   }
   return card;
+}
+
+/* ---- 股票庫存與定期定額 ---- */
+const qKey = hd => (hd.mkt === 'us' ? 'US:' : 'TW:') + hd.sym;
+const fmtShares = n => S.settings.hide ? '••' : (Math.round(n * 1000) / 1000).toLocaleString('zh-TW', { maximumFractionDigits: 3 });
+const pct = (x, sign) => S.settings.hide ? '••' : (x > 0 && sign ? '+' : x < 0 ? '−' : '') + (Math.round(Math.abs(x) * 1000) / 10).toFixed(1) + '%';
+const parseDays = str => [...new Set(String(str || '').split(/[^0-9]+/).map(Number).filter(d => d >= 1 && d <= 31))].sort((a, b) => a - b);
+const dcaText = hd => hd.dca && hd.dca.amount > 0 && hd.dca.days.length ? `每月 ${hd.dca.days.join('、')} 號扣 ${money(hd.dca.amount)}${hd.dca.on === false ? '（暫停）' : ''}` : '沒有定期定額';
+function nextDay(day) {
+  const td = todayStr(), [y, m] = td.split('-').map(Number), c = clampDate(y, m, day);
+  return c >= td ? c : clampDate(y, m + 1, day);
+}
+function applyDCA(hd) {
+  S.recurring = S.recurring.filter(r => r.dca !== hd.id);
+  const d = hd.dca;
+  if (!d || !(d.amount > 0) || !d.days || !d.days.length || !hd.pay) return;
+  for (const day of d.days) S.recurring.push({ id: uid(), dca: hd.id, type: 'expense', amount: d.amount, acc: hd.pay, to: null, cat: hd.cat, note: `${hd.sym} 定期定額`, freq: 'monthly', day, next: nextDay(day), end: null, active: d.on !== false });
+}
+function priceTWD(hd) {
+  const q = S.quotes[qKey(hd)]; if (!q || !(q.p > 0)) return null;
+  if (hd.mkt !== 'us') return q.p;
+  const fx = S.quotes.FX_USDTWD; return fx && fx.p > 0 ? q.p * fx.p : null;
+}
+function estShares(hd, amount) { const px = priceTWD(hd); return px ? amount / px : null; }
+function holdingStats(hd) {
+  const b = hd.base || { date: '0000-00-00', shares: 0, cost: 0 };
+  const px = priceTWD(hd), q = S.quotes[qKey(hd)] || null;
+  let shares = +b.shares || 0, cost = +b.cost || 0, buys = 0;
+  for (const t of S.txns) {
+    if (t.hold !== hd.id || t.date <= b.date) continue;
+    cost += t.amount; buys++;
+    shares += t.sh != null ? t.sh : (px ? t.amount / px : 0);
+  }
+  const value = px != null ? shares * px : null, pl = value != null ? value - cost : null;
+  return { shares, cost, buys, px, q, value, pl, ret: pl != null && cost > 0 ? pl / cost : null, day: q && q.prev > 0 ? (q.p - q.prev) / q.prev : null, set: !!hd.base };
+}
+function stocksValue() { return S.holdings.reduce((a, hd) => { const s = holdingStats(hd); return a + (s.set && s.value != null ? s.value : 0); }, 0); }
+
+/* quotes: public endpoints called from the phone; only ticker symbols leave the device */
+async function fetchT(url, ms = 9000) {
+  const c = new AbortController(), tm = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal, cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r; }
+  finally { clearTimeout(tm); }
+}
+const numOf = x => { const v = parseFloat(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(v) ? v : NaN; };
+const mdhm = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const QUOTES = {
+  async twLive(syms) {
+    const ch = syms.flatMap(x => [`tse_${x}.tw`, `otc_${x}.tw`]).join('|');
+    const j = await (await fetchT(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${encodeURIComponent(ch)}&json=1&delay=0&_=${Date.now()}`)).json();
+    const out = {}, first = x => numOf(String(x || '').split('_')[0]);
+    for (const m of j.msgArray || []) {
+      const y = numOf(m.y); let p = numOf(m.z);
+      if (!(p > 0)) { const b = first(m.b), a = first(m.a); p = b > 0 && a > 0 ? (a + b) / 2 : b > 0 ? b : a > 0 ? a : y; }
+      if (m.c && p > 0) { const t = +m.tlong || Date.now(); out[m.c] = { p, prev: y > 0 ? y : null, t, when: mdhm(t), src: '證交所', name: m.n || '' }; }
+    }
+    return out;
+  },
+  async twClose(syms) {
+    const j = await (await fetchT('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL', 15000)).json();
+    const want = new Set(syms), out = {};
+    for (const r of Array.isArray(j) ? j : []) if (want.has(r.Code)) {
+      const p = numOf(r.ClosingPrice), ch = numOf(r.Change), d = String(r.Date || '');
+      const when = /^\d{7}$/.test(d) ? `${+d.slice(3, 5)}/${+d.slice(5, 7)} 收盤` : '最近收盤';
+      if (p > 0) out[r.Code] = { p, prev: isFinite(ch) ? r2(p - ch) : null, t: Date.now(), when, src: '證交所', name: r.Name || '' };
+    }
+    return out;
+  },
+  async usStooq(syms) {
+    const txt = await (await fetchT(`https://stooq.com/q/l/?s=${syms.map(x => x.toLowerCase() + '.us').join('+')}&f=sd2t2ohlcv&h&e=csv`)).text();
+    const rows = txt.trim().split(/\r?\n/).map(l => l.split(','));
+    const head = (rows.shift() || []).map(x => x.trim().toLowerCase()), ix = k => head.indexOf(k), out = {};
+    for (const r of rows) {
+      const sym = String(r[ix('symbol')] || '').replace(/\.us$/i, '').toUpperCase(), p = numOf(r[ix('close')]), d = String(r[ix('date')] || '');
+      if (sym && p > 0) out[sym] = { p, prev: null, t: Date.now(), when: /^\d{4}-\d{2}-\d{2}$/.test(d) ? `美東 ${+d.slice(5, 7)}/${+d.slice(8)}` : '', src: 'Stooq' };
+    }
+    return out;
+  },
+  async usFinnhub(syms, key) {
+    const out = {};
+    for (const x of syms) {
+      const j = await (await fetchT(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(x)}&token=${encodeURIComponent(key)}`)).json();
+      if (j && j.c > 0) { const t = j.t ? j.t * 1000 : Date.now(); out[x] = { p: j.c, prev: j.pc > 0 ? j.pc : null, t, when: mdhm(t), src: 'Finnhub' }; }
+    }
+    return out;
+  },
+  async fx() {
+    try {
+      const j = await (await fetchT('https://open.er-api.com/v6/latest/USD')).json();
+      if (j && j.rates && j.rates.TWD > 0) return { p: j.rates.TWD, t: Date.now(), src: 'ExchangeRate-API' };
+    } catch (e) { /* try the next source */ }
+    const j = await (await fetchT('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json')).json();
+    if (j && j.usd && j.usd.twd > 0) return { p: j.usd.twd, t: Date.now(), src: 'currency-api' };
+    throw new Error('no fx');
+  }
+};
+async function refreshQuotes(manual) {
+  if (U.quoting || !S.holdings.length) return;
+  U.quoting = true; if (manual) render({ keep: true });
+  const tw = [...new Set(S.holdings.filter(x => x.mkt !== 'us').map(x => x.sym))];
+  const us = [...new Set(S.holdings.filter(x => x.mkt === 'us').map(x => x.sym))];
+  const got = {}, fail = [], at = Date.now();
+  const put = (pre, o) => { for (const [k, v] of Object.entries(o)) got[pre + k] = Object.assign(v, { at }); };
+  try {
+    if (tw.length) {
+      try { put('TW:', await QUOTES.twLive(tw)); } catch (e) { /* fall back to the daily close */ }
+      const miss = tw.filter(x => !got['TW:' + x]);
+      if (miss.length) try { put('TW:', await QUOTES.twClose(miss)); } catch (e) { /* reported below */ }
+    }
+    if (us.length) {
+      try { put('US:', await QUOTES.usStooq(us)); } catch (e) { /* try Finnhub */ }
+      const miss = us.filter(x => !got['US:' + x]);
+      if (miss.length && S.settings.finnhub) try { put('US:', await QUOTES.usFinnhub(miss, S.settings.finnhub)); } catch (e) { /* reported below */ }
+      try { got.FX_USDTWD = Object.assign(await QUOTES.fx(), { at }); } catch (e) { fail.push('美元匯率'); }
+    }
+  } finally {
+    for (const x of tw) if (!got['TW:' + x]) fail.push(x);
+    for (const x of us) if (!got['US:' + x]) fail.push(x);
+    Object.assign(S.quotes, got);
+    for (const hd of S.holdings) { const q = got[qKey(hd)]; if (q && q.name && !hd.name) hd.name = q.name; }
+    S.settings.quoteAt = Date.now(); S.settings.quoteFail = fail;
+    U.quoting = false; save();
+    if ((U.tab === 'home' && !U.page) || U.page === 'stocks') render({ keep: true });
+    if (manual) toast(fail.length ? `${fail.join('、')} 抓不到，先顯示上次的價格` : '股價已更新');
+  }
+}
+function stocksCard() {
+  if (!S.holdings.length) return null;
+  const card = h('section', { class: 'card', 'aria-label': '股票' });
+  card.append(h('div', { class: 'card-head' }, h('span', { class: 'tag', text: '股票' }),
+    h('span', { style: { display: 'flex', gap: '16px' } },
+      h('button', { class: 'link', disabled: U.quoting ? true : null, onclick: () => refreshQuotes(true), text: U.quoting ? '更新中…' : '更新股價' }),
+      h('button', { class: 'link', onclick: () => { U.page = 'stocks'; render(); }, text: '設定' }))));
+  const all = S.holdings.map(hd => [hd, holdingStats(hd)]);
+  const ready = all.filter(([, x]) => x.set && x.value != null);
+  if (ready.length) {
+    const tv = ready.reduce((a, [, x]) => a + x.value, 0), tc = ready.reduce((a, [, x]) => a + x.cost, 0), tp = tv - tc, cls = tp < 0 ? 'neg' : tp > 0 ? 'pos' : '';
+    card.append(h('div', { class: 'kpis' }, kpi('市值', money(Math.round(tv))), kpi('未實現損益', money(Math.round(tp), { sign: true }), cls), kpi('報酬率', tc > 0 ? pct(tp / tc, true) : '—', cls)));
+  }
+  const priceTxt = (hd, x) => !x.q ? '—' : (hd.mkt === 'us' ? 'US$' : '') + x.q.p.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  card.append(h('div', { class: 'tbl-wrap', style: { marginTop: '8px' } }, h('table', {},
+    h('thead', {}, h('tr', {}, ['代號', '股價', '市值', '損益'].map(x => h('th', { text: x })))),
+    h('tbody', {}, all.map(([hd, x]) => h('tr', { class: 'clickable', onclick: () => editHolding(hd) },
+      h('td', {}, h('div', { style: { fontWeight: 650 }, text: hd.sym }), h('div', { class: 'small muted', text: x.set ? `${x.buys ? '約 ' : ''}${fmtShares(x.shares)} 股` : '還沒填股數' })),
+      h('td', {}, h('div', { text: priceTxt(hd, x) }), x.day != null ? h('div', { class: 'small ' + (x.day < 0 ? 'neg' : x.day > 0 ? 'pos' : 'muted'), text: pct(x.day, true) }) : null),
+      x.set && x.value != null ? h('td', { text: money(Math.round(x.value)) }) : h('td', { class: 'muted', text: '—' }),
+      x.set && x.pl != null ? h('td', {}, h('div', { class: x.pl < 0 ? 'neg' : x.pl > 0 ? 'pos' : '', text: money(Math.round(x.pl), { sign: true }) }), x.ret != null ? h('div', { class: 'small ' + (x.ret < 0 ? 'neg' : x.ret > 0 ? 'pos' : 'muted'), text: pct(x.ret, true) }) : null)
+        : h('td', {}, h('span', { class: 'small link', text: x.set ? '—' : '填庫存' }))))))));
+  const qs = all.map(([, x]) => x.q).filter(Boolean), fx = S.quotes.FX_USDTWD;
+  const whens = [...new Set(all.map(([hd, x]) => x.q && x.q.when ? `${hd.sym} ${x.q.when}` : null).filter(Boolean))];
+  const info = [];
+  if (whens.length) info.push('股價 ' + whens.join('，'));
+  if (S.holdings.some(x => x.mkt === 'us') && fx) info.push(`美元 ${fx.p.toFixed(2)}`);
+  if (info.length) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: info.join('；') }));
+  const fail = S.settings.quoteFail || [];
+  if (fail.length && !U.quoting) card.append(h('div', { class: 'small alert', style: { marginTop: '4px' }, text: `${fail.join('、')} 這次抓不到${qs.length ? '，顯示的是上次的價格' : ''}` }));
+  if (all.some(([, x]) => x.buys)) card.append(h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '定期定額買到的股數是用扣款當時的股價估的，偶爾到「設定」依證券 App 校正。' }));
+  const up = S.recurring.filter(r => r.dca && r.active && r.next).sort((a, b) => a.next.localeCompare(b.next));
+  if (up.length) {
+    const d = up[0].next, same = up.filter(r => r.next === d);
+    card.append(h('div', { class: 'small', style: { marginTop: '6px' } }, h('span', { class: 'muted', text: `下次扣款 ${+d.slice(5, 7)}/${+d.slice(8)}：` }), same.map(r => { const hd = S.holdings.find(x => x.id === r.dca); return `${hd ? hd.sym : ''} ${money(r.amount)}`; }).join('、')));
+  }
+  return card;
+}
+function viewStocks() {
+  const wrap = h('div', { class: 'stack' });
+  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '把定期定額的股票或 ETF 加進來，扣款日打開 App 會自動記一筆支出，並用當時的股價估算買到幾股。偶爾打開證券 App 看庫存，把股數和成本改成實際的數字。' })));
+  if (S.holdings.length) wrap.append(h('div', { class: 'list' }, S.holdings.map(hd => {
+    const x = holdingStats(hd);
+    return h('button', { class: 'li', onclick: () => editHolding(hd) },
+      h('span', { class: 'tile', style: { background: hd.mkt === 'us' ? 'rgba(37,125,224,.14)' : 'rgba(220,60,60,.13)' }, text: hd.mkt === 'us' ? '美' : '台' }),
+      h('span', { class: 'grow' }, h('div', { text: `${hd.sym}${hd.name ? ' ' + hd.name : ''}` }), h('div', { class: 'small muted', text: dcaText(hd) + (x.set ? `，${x.buys ? '約 ' : ''}${fmtShares(x.shares)} 股` : '，還沒填股數') })),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('right')));
+  })));
+  wrap.append(h('button', { class: 'btn block primary', onclick: () => editHolding(null), text: '＋ 新增股票' }));
+  const key = h('input', { value: S.settings.finnhub || '', placeholder: '選填', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  wrap.append(h('div', { class: 'card' },
+    h('div', { style: { fontWeight: 650, marginBottom: '6px' }, text: '股價從哪裡來' }),
+    h('p', { class: 'note small', style: { marginTop: 0 }, text: '台股：臺灣證券交易所的公開資料，盤中是即時價，抓不到時用最近的收盤價。美股：Stooq 的報價（會延遲）。美元匯率：ExchangeRate-API。只會送出股票代號，你的帳務不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
+    h('label', { class: 'field' }, h('span', { text: '美股一直抓不到時才需要：Finnhub 免費金鑰' }), key),
+    h('button', { class: 'btn', onclick: () => { S.settings.finnhub = key.value.trim(); save(); toast('已儲存'); refreshQuotes(true); }, text: '儲存並更新股價' })));
+  return wrap;
+}
+function editHolding(hd0) {
+  const isNew = !hd0;
+  const live = S.accounts.filter(a => LIQUID.includes(a.type) && !a.archived);
+  const hd = hd0 ? JSON.parse(JSON.stringify(hd0)) : { id: uid(), sym: '', mkt: 'tw', name: '', base: null, pay: (live.find(a => a.type === 'bank') || live[0] || {}).id, cat: null, dca: { days: [], amount: 0, on: true } };
+  if (!hd.dca) hd.dca = { days: [], amount: 0, on: true };
+  const sym = h('input', { value: hd.sym, placeholder: '例如 0050、VOO', autocapitalize: 'characters', autocomplete: 'off' });
+  const name = h('input', { value: hd.name || '', placeholder: '選填，抓到股價會自動帶入' });
+  let mkt = hd.mkt || 'tw';
+  const mktSeg = h('div', { class: 'ed-top' });
+  const drawMkt = () => mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide'));
+  drawMkt();
+  const x0 = holdingStats(hd0 || hd);
+  const shares = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: hd.base ? hd.base.shares : '', placeholder: hd.base && x0.buys ? `App 估算現在約 ${Math.round(x0.shares * 1000) / 1000}` : '例如 120' });
+  const cost = h('input', { type: 'number', inputmode: 'decimal', value: hd.base ? hd.base.cost : '', placeholder: '台幣，含手續費' });
+  const bdate = h('input', { type: 'date', value: todayStr() });
+  const days = h('input', { value: hd.dca.days.join(', '), placeholder: '例如 7, 21', inputmode: 'numeric' });
+  const amt = h('input', { type: 'number', inputmode: 'decimal', value: hd.dca.amount || '', placeholder: '台幣，例如 1600' });
+  const pay = h('select', {}, live.map(a => h('option', { value: a.id, selected: hd.pay === a.id ? true : null, text: `${ACC_EMOJI[a.type]} ${a.name}` })));
+  const cats = S.categories.filter(c => c.scope === 'per' && c.kind === 'expense' && !c.archived);
+  const defCat = hd.cat || (cats.find(c => c.name === 'ETF') || {}).id || '';
+  const cat = h('select', {}, h('option', { value: '', text: '📈 ETF（沒有的話會新增）' }), cats.map(c => h('option', { value: c.id, selected: defCat === c.id ? true : null, text: `${c.emoji} ${c.name}` })));
+  const on = h('input', { type: 'checkbox', checked: hd.dca.on !== false });
+  const body = h('div', {},
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '代號' }), sym), h('div', { class: 'field' }, h('span', { text: '市場' }), mktSeg)),
+    h('label', { class: 'field' }, h('span', { text: '名稱' }), name),
+    h('div', { style: { fontWeight: 650, margin: '14px 0 4px' }, text: '目前庫存（看證券 App）' }),
+    h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: '填了才算得出市值和損益。這天之後的定期定額會自動加上去；之後想校正，再填一次今天的數字就好。' }),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '股數' }), shares), h('label', { class: 'field' }, h('span', { text: '總成本' }), cost)),
+    h('label', { class: 'field' }, h('span', { text: '這是哪天的數字' }), bdate),
+    h('div', { style: { fontWeight: 650, margin: '14px 0 4px' }, text: '定期定額' }),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '每月扣款日' }), days), h('label', { class: 'field' }, h('span', { text: '每次扣多少' }), amt)),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '從哪個帳戶扣' }), pay), h('label', { class: 'field' }, h('span', { text: '記成哪個類別' }), cat)),
+    h('label', { class: 'li', style: { padding: '8px 0' } }, on, h('span', { class: 'grow', text: '扣款日自動記一筆支出' })),
+    h('div', { class: 'row-btns', style: { marginTop: '10px' } },
+      h('button', { class: 'btn primary', onclick: () => {
+        const sy = sym.value.trim().toUpperCase().replace(/\.(TW|TWO|US)$/i, '');
+        if (!/^[0-9A-Z.\-]{1,10}$/.test(sy)) return toast('請輸入股票代號，例如 0050 或 VOO');
+        const dl = parseDays(days.value), a = r2(amt.value);
+        if (dl.length && !(a > 0)) return toast('請填每次扣多少');
+        if (a > 0 && !dl.length) return toast('請填每月扣款日，例如 7, 21');
+        const changedSym = sy !== hd.sym || mkt !== hd.mkt;
+        hd.sym = sy; hd.mkt = mkt; hd.name = name.value.trim(); hd.pay = pay.value;
+        hd.cat = cat.value || ensureCat('per', 'expense', 'ETF', '📈');
+        hd.dca = { days: dl, amount: dl.length ? a : 0, on: on.checked };
+        const shv = shares.value.trim(), cv = cost.value.trim();
+        const prevB = hd0 && hd0.base ? hd0.base : null;
+        if (shv === '' && cv === '') hd.base = null;
+        else if (!prevB || +shv !== +prevB.shares || +cv !== +prevB.cost || bdate.value !== todayStr()) hd.base = { date: bdate.value || todayStr(), shares: +shv || 0, cost: +cv || 0 };
+        if (isNew) S.holdings.push(hd); else Object.assign(hd0, hd);
+        const target = isNew ? hd : hd0;
+        applyDCA(target); runRecurring(); save(); closeSheet(); render({ keep: true }); toast('已儲存');
+        if (changedSym) { S.settings.quoteAt = 0; refreshQuotes(false); }
+      }, text: '儲存' }),
+      !isNew ? h('button', { class: 'btn danger', onclick: () => {
+        if (!confirm(`移除「${hd0.sym}」？已經記下的扣款記錄會保留。`)) return;
+        S.holdings = S.holdings.filter(x => x.id !== hd0.id); S.recurring = S.recurring.filter(r => r.dca !== hd0.id);
+        save(); closeSheet(); render({ keep: true });
+      }, text: '移除' }) : null));
+  openSheet(isNew ? '新增股票' : `${hd.sym} 庫存與定期定額`, body);
 }
 
 /* ----- categories ----- */
@@ -2879,7 +3128,7 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); } };
+window.__gongsi = { get S() { return S; }, U, render, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring };
 boot();
 })();
 </script>
