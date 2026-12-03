@@ -24,10 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+      - uses: actions/checkout@v5
       - name: 抓股價
         run: node scripts/quotes.mjs > /tmp/quotes.json
       - name: 存到 quotes 分支（每次只留一個版本）

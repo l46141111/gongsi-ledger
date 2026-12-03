@@ -6,7 +6,8 @@ import { readFile } from 'node:fs/promises';
 const repo = process.env.GITHUB_REPOSITORY || '';
 const list = JSON.parse(await readFile(new URL('../quotes-symbols.json', import.meta.url), 'utf8'));
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', Accept: '*/*' };
-const log = (...a) => console.error(...a);
+const errs = [];
+const log = (...a) => { console.error(...a); errs.push(a.join(' ').slice(0, 160)); };
 
 async function get(url, type = 'json', ms = 20000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
@@ -16,7 +17,7 @@ async function get(url, type = 'json', ms = 20000) {
     return type === 'json' ? await r.json() : await r.text();
   } finally { clearTimeout(t); }
 }
-const num = x => { const v = parseFloat(String(x ?? '').replace(/,/g, '')); return Number.isFinite(v) ? v : NaN; };
+const num = x => { const v = parseFloat(String(x ?? '').replace(/[^0-9.\-]/g, '')); return Number.isFinite(v) ? v : NaN; };
 const chunks = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 let prev = {};
@@ -56,13 +57,35 @@ if (twMiss.length) {
   } catch (e) { log('TPEx daily failed:', e.message); }
 }
 
-/* ---- US: Yahoo Finance chart meta, then Stooq ---- */
+/* ---- US: several public quote endpoints, first one that answers wins ---- */
+const US_SOURCES = [
+  ['Yahoo', async s => {
+    for (const host of ['query1', 'query2']) {
+      try {
+        const j = await get(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1d&interval=1d`);
+        const m = j.chart.result[0].meta;
+        if (m.regularMarketPrice > 0) return { p: m.regularMarketPrice, prev: m.chartPreviousClose || m.previousClose || null, t: (m.regularMarketTime || 0) * 1000 || Date.now() };
+      } catch (e) { if (host === 'query2') throw e; }
+    }
+  }],
+  ['CNBC', async s => {
+    const j = await get(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${encodeURIComponent(s)}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1`);
+    const q = ((j.FormattedQuoteResult || {}).FormattedQuote || [])[0] || {};
+    const p = num(q.last), ch = num(q.change), pc = num(q.previous_day_closing);
+    if (p > 0) return { p, prev: pc > 0 ? pc : (Number.isFinite(ch) ? +(p - ch).toFixed(4) : null), t: Date.parse(q.last_time) || Date.now() };
+  }],
+  ['Nasdaq', async s => {
+    const j = await get(`https://api.nasdaq.com/api/quote/${encodeURIComponent(s)}/info?assetclass=etf`);
+    const d = (j.data || {}).primaryData || {};
+    const p = num(d.lastSalePrice), ch = num(d.netChange);
+    if (p > 0) return { p, prev: Number.isFinite(ch) ? +(p - ch).toFixed(4) : null, t: Date.now() };
+  }]
+];
 for (const s of list.us) {
-  try {
-    const j = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1d&interval=1d`);
-    const m = j.chart.result[0].meta;
-    if (m.regularMarketPrice > 0) { out.us[s] = { p: m.regularMarketPrice, prev: m.chartPreviousClose || m.previousClose || null, t: (m.regularMarketTime || 0) * 1000 || Date.now(), src: 'Yahoo' }; fresh.us.add(s); }
-  } catch (e) { log(`Yahoo ${s} failed:`, e.message); }
+  for (const [src, fn] of US_SOURCES) {
+    try { const q = await fn(s); if (q) { out.us[s] = { ...q, src }; fresh.us.add(s); break; } }
+    catch (e) { log(`${src} ${s} failed:`, e.message); }
+  }
 }
 const usMiss = list.us.filter(s => !fresh.us.has(s));
 if (usMiss.length) try {
@@ -71,7 +94,7 @@ if (usMiss.length) try {
   const head = rows.shift().map(x => x.trim().toLowerCase()), ix = k => head.indexOf(k);
   for (const r of rows) {
     const s = String(r[ix('symbol')] || '').replace(/\.us$/i, '').toUpperCase(), p = num(r[ix('close')]);
-    if (s && p > 0) { out.us[s] = { p, prev: out.us[s] && out.us[s].p !== p ? out.us[s].p : null, t: Date.now(), close: true, src: 'Stooq' }; fresh.us.add(s); }
+    if (s && p > 0) { out.us[s] = { p, prev: null, t: Date.now(), close: true, src: 'Stooq' }; fresh.us.add(s); }
   }
 } catch (e) { log('Stooq failed:', e.message); }
 
@@ -87,6 +110,7 @@ try {
   catch (e2) { log('ExchangeRate-API failed:', e2.message); }
 }
 
-log(`TW ${fresh.tw.size}/${list.tw.length} fresh, US ${fresh.us.size}/${list.us.length} fresh, FX ${out.fx.USDTWD ? out.fx.USDTWD.p : 'none'}`);
+console.error(`TW ${fresh.tw.size}/${list.tw.length} fresh, US ${fresh.us.size}/${list.us.length} fresh, FX ${out.fx.USDTWD ? out.fx.USDTWD.p : 'none'}`);
+out.log = [...new Set(errs)].slice(0, 30);
 if (!fresh.tw.size && !fresh.us.size && !Object.keys(prev).length) process.exitCode = 1;
 process.stdout.write(JSON.stringify(out));
