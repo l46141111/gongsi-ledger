@@ -414,33 +414,40 @@ const U = {
   tab: 'home', page: null,
   period: { mode: 'month', y: now0.getFullYear(), m: now0.getMonth() + 1 },
   year: now0.getFullYear(),
-  f: { scope: 'all', cat: null, acc: null, q: '', day: null },
+  f: { scope: 'all', cat: null, acc: null, q: '', day: null, line: null },
   listMode: 'list', select: null, catTab: 'biz-expense', showSearch: false
 };
 
+function rule(o) { return Object.assign({ id: uid(), kind: '', cat: '', before: '', noteHas: '', noteEmpty: false, amounts: '', member: '', scope: 'biz', line: '', target: '' }, o); }
 function defaultRules() {
   return [
-    { id: uid(), cat: '卡牌牌', before: '2026-05-01', noteHas: '', noteEmpty: false, amounts: '', member: '', scope: 'per', target: '收藏' },
-    { id: uid(), cat: '娛樂', before: '', noteHas: '', noteEmpty: false, amounts: '', member: '', scope: 'per', target: '' },
-    { id: uid(), cat: '', before: '', noteHas: 'plakoro, 戰術牌組', noteEmpty: false, amounts: '', member: '', scope: 'per', target: '收藏' },
-    { id: uid(), cat: '卡牌牌', before: '', noteHas: '', noteEmpty: true, amounts: '60, 120', member: '', scope: 'biz', target: '運費' },
-    { id: uid(), cat: '卡牌牌', before: '', noteHas: '', noteEmpty: false, amounts: '', member: '', scope: 'biz', target: '進貨' },
-    { id: uid(), cat: '卡拍拍', before: '', noteHas: '', noteEmpty: false, amounts: '', member: '', scope: 'biz', target: '卡拍拍' },
-    { id: uid(), cat: '', before: '', noteHas: 'clove, jtcc, dopa', noteEmpty: false, amounts: '', member: '', scope: 'biz', target: '進貨' }
+    rule({ noteHas: 'plakoro', kind: 'expense', scope: 'biz', line: 'plakoro', target: '樣品研究' }),
+    rule({ noteHas: 'plakoro', kind: 'income', scope: 'biz', line: 'plakoro', target: '' }),
+    rule({ cat: '卡牌牌', before: '2026-05-01', scope: 'per', target: '收藏' }),
+    rule({ cat: '娛樂', scope: 'per' }),
+    rule({ noteHas: '戰術牌組', scope: 'per', target: '收藏' }),
+    rule({ cat: '卡牌牌', noteEmpty: true, amounts: '60, 120', line: 'cards', target: '運費' }),
+    rule({ cat: '卡牌牌', line: 'cards', target: '進貨' }),
+    rule({ cat: '副業', line: 'cards', target: '進貨' }),
+    rule({ cat: '卡拍拍', line: 'cards', target: '卡拍拍' }),
+    rule({ noteHas: 'clove, jtcc, dopa', line: 'cards', target: '進貨' }),
+    rule({ cat: '賣貨便', scope: 'per', target: '二手出售' })
   ];
 }
+const DEFAULT_LINES = () => [{ id: 'cards', name: '卡牌', emoji: '🃏' }, { id: 'plakoro', name: 'PLAKORO', emoji: '🎲' }];
+const BIZ_EXTRA = [['expense', '🖨️', '3D列印耗材'], ['expense', '🛠️', '設備工具'], ['expense', '🔍', '樣品研究'], ['income', '🏪', '賣貨便']];
 function defaultState() {
   let o = 0;
   const acc = (name, type) => ({ id: uid(), name, type, initial: 0, order: o++, archived: false, closeDay: null, exclude: false, owner: 'per' });
   const accounts = [acc('現金', 'cash'), acc('元大銀行', 'bank'), acc('信用卡', 'credit'), acc('股票', 'stock')];
   const categories = [];
   const add = (scope, kind, list) => list.forEach(([emoji, name], i) => categories.push({ id: uid(), scope, kind, emoji, name, order: i, archived: false }));
-  add('biz', 'expense', [['📦', '進貨'], ['🚚', '運費'], ['🧾', '手續費'], ['🛍️', '包材耗材'], ['✈️', '補貨旅費'], ['🧩', '其他成本']]);
-  add('biz', 'income', [['🃏', '卡拍拍'], ['🤝', '面交'], ['🛒', '露天'], ['💰', '其他收入']]);
+  add('biz', 'expense', [['📦', '進貨'], ['🚚', '運費'], ['🧾', '手續費'], ['🛍️', '包材耗材'], ['🖨️', '3D列印耗材'], ['🛠️', '設備工具'], ['🔍', '樣品研究'], ['✈️', '補貨旅費'], ['🧩', '其他成本']]);
+  add('biz', 'income', [['🃏', '卡拍拍'], ['🏪', '賣貨便'], ['🤝', '面交'], ['🛒', '露天'], ['💰', '其他收入']]);
   add('per', 'expense', [['🍱', '餐飲'], ['🚌', '交通'], ['🧴', '日用品'], ['🎮', '娛樂'], ['🎴', '收藏'], ['🏠', '居住'], ['📱', '電信網路'], ['👕', '服飾'], ['📚', '學業'], ['💊', '醫療'], ['🎁', '人情'], ['🧩', '其他']]);
   add('per', 'income', [['💼', '薪資'], ['🎓', '獎助學金'], ['📈', '投資收益'], ['🧧', '其他收入']]);
   return {
-    v: 1, accounts, categories, txns: [], recurring: [], annual: [], imports: [], rules: defaultRules(), goals: [],
+    v: 2, accounts, categories, txns: [], recurring: [], annual: [], imports: [], rules: defaultRules(), goals: [], lines: DEFAULT_LINES(),
     budgets: { perTotal: 0, bizGoal: 0, cat: {}, custom: [] },
     settings: { hide: false, lastBackup: null, last: {}, lastScope: 'per', onboarded: false, monthStart: 1, weekStart: 0, lock: null, remindDays: 5, settleFrom: `${new Date().getFullYear()}-01-01` }
   };
@@ -454,6 +461,27 @@ function migrate(s) {
   if (!Array.isArray(s.annual)) s.annual = [];
   s.settings = Object.assign({}, d.settings, s.settings);
   s.accounts.forEach(a => { if (a.exclude == null) a.exclude = false; if (a.initial == null) a.initial = 0; if (!a.owner) a.owner = 'per'; });
+  if (!Array.isArray(s.lines) || !s.lines.length) s.lines = DEFAULT_LINES();
+  if ((s.v || 1) < 2) {
+    // v2: PLAKORO becomes a studio business line; past PLAKORO spending counts as studio cost
+    for (const [kind, emoji, name] of BIZ_EXTRA) if (!s.categories.some(c => c.scope === 'biz' && c.kind === kind && c.name === name)) s.categories.push({ id: uid(), scope: 'biz', kind, emoji, name, order: s.categories.filter(c => c.scope === 'biz' && c.kind === kind).length, archived: false });
+    s.rules = (s.rules || []).map(r => {
+      if (r.noteHas && /plakoro/i.test(r.noteHas)) { const rest = splitList(r.noteHas).filter(k => !/plakoro/i.test(k)).join(', '); return rest ? Object.assign({}, r, { noteHas: rest }) : null; }
+      return r;
+    }).filter(Boolean).map(r => r.scope === 'biz' && !r.line ? Object.assign({}, r, { line: 'cards' }) : r);
+    s.rules.unshift(rule({ noteHas: 'plakoro', kind: 'expense', scope: 'biz', line: 'plakoro', target: '樣品研究' }), rule({ noteHas: 'plakoro', kind: 'income', scope: 'biz', line: 'plakoro', target: '' }));
+    if (!s.rules.some(r => r.cat === '副業')) s.rules.push(rule({ cat: '副業', line: 'cards', target: '進貨' }));
+    if (!s.rules.some(r => r.cat === '賣貨便')) s.rules.push(rule({ cat: '賣貨便', scope: 'per', target: '二手出售' }));
+    const cat = (kind, name) => s.categories.find(c => c.scope === 'biz' && c.kind === kind && c.name === name);
+    const cm = new Map(s.categories.map(c => [c.id, c]));
+    for (const t of s.txns) {
+      if (t.type === 'transfer' || !/plakoro/i.test(t.note || '')) continue;
+      const c = cm.get(t.cat);
+      if (c && c.scope === 'biz') t.line = 'plakoro';
+      else if (t.type === 'expense') { t.cat = cat('expense', '樣品研究').id; t.line = 'plakoro'; }
+    }
+    s.v = 2;
+  }
   return s;
 }
 
@@ -534,7 +562,11 @@ function requestPersist() {
 
 /* ============ indexes & math ============ */
 let catMap = new Map(), accMap = new Map();
-function reindex() { catMap = new Map(S.categories.map(c => [c.id, c])); accMap = new Map(S.accounts.map(a => [a.id, a])); }
+let lineIdx = new Map();
+function reindex() { catMap = new Map(S.categories.map(c => [c.id, c])); accMap = new Map(S.accounts.map(a => [a.id, a])); lineIdx = new Map((S.lines || []).map(l => [l.id, l])); }
+const lineOf = t => (t.line && lineIdx.has(t.line)) ? t.line : (S.lines[0] ? S.lines[0].id : '');
+const lineName = id => { const l = lineIdx.get(id); return l ? l.name : ''; };
+const multiLine = () => S.lines.length > 1;
 const scopeOf = t => { const c = catMap.get(t.cat); return c ? c.scope : 'per'; };
 const catName = id => { const c = catMap.get(id); return c ? c.name : '（已刪除類別）'; };
 const accName = id => { const a = accMap.get(id); return a ? a.name : '（已刪除帳戶）'; };
@@ -542,11 +574,12 @@ const sortedCats = (scope, kind, withArchived) => S.categories.filter(c => c.sco
 const liveAccounts = () => S.accounts.filter(a => !a.archived).sort((a, b) => a.order - b.order);
 
 function summarize(list) {
-  const mk = () => ({ inc: 0, exp: 0, ci: new Map(), ce: new Map(), n: 0 });
+  const mk = () => ({ inc: 0, exp: 0, ci: new Map(), ce: new Map(), n: 0, byLine: new Map() });
   const r = { biz: mk(), per: mk(), tr: 0 };
   for (const t of list) {
     if (t.type === 'transfer') { r.tr += t.amount; continue; }
     const s = r[scopeOf(t)]; s.n++;
+    if (s === r.biz) { const ln = lineOf(t); const v = s.byLine.get(ln) || { inc: 0, exp: 0 }; if (t.type === 'income') v.inc += t.amount; else v.exp += t.amount; s.byLine.set(ln, v); }
     if (t.type === 'income') { s.inc += t.amount; s.ci.set(t.cat, (s.ci.get(t.cat) || 0) + t.amount); }
     else { s.exp += t.amount; s.ce.set(t.cat, (s.ce.get(t.cat) || 0) + t.amount); }
   }
@@ -668,7 +701,7 @@ function progress(label, val, total, scope) {
       h('span', { class: over ? 'over' : '', text: `${money(val)} / ${money(total)}${over ? '（超過 ' + money(val - total) + '）' : ''}` })),
     h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: pct + '%', background: over ? 'var(--alert-bar)' : `var(--${scope})` } })));
 }
-function goList(f) { U.tab = 'list'; U.page = null; U.f = Object.assign({ scope: 'all', cat: null, acc: null, q: '', day: null }, f); U.select = null; render(); }
+function goList(f) { U.tab = 'list'; U.page = null; U.f = Object.assign({ scope: 'all', cat: null, acc: null, q: '', day: null, line: null }, f); U.select = null; render(); }
 
 /* ============ charts ============ */
 function attachTip(wrap, target, rows) {
@@ -778,7 +811,7 @@ function catBars(map, scope, kind, o = {}) {
 }
 
 /* ============ top bar & tabs ============ */
-const PAGE_TITLES = { annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原' };
+const PAGE_TITLES = { lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原' };
 /* ============ icons (inline SVG, constant markup only) ============ */
 const ICONS = {
   home: '<rect x="3" y="6.5" width="9.5" height="13" rx="2"/><rect x="12" y="4.5" width="9.5" height="13" rx="2" transform="rotate(9 16.75 11)"/>',
@@ -851,7 +884,7 @@ function render(o = {}) {
   reindex();
   const y = window.scrollY;
   renderTop();
-  const views = { home: viewHome, list: viewList, cash: viewCash, annual: viewAnnual, year: viewYear, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup };
+  const views = { lines: viewLines, home: viewHome, list: viewList, cash: viewCash, annual: viewAnnual, year: viewYear, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup };
   const key = U.page || U.tab;
   document.body.classList.toggle('home', key === 'home');
   document.documentElement.classList.toggle('cm-intl', S.settings.colorMode === 'intl');
@@ -1063,9 +1096,29 @@ function bizCard(b, p, list) {
     if (S.budgets.bizGoal > 0) card.append(progress('年度營收目標', b.inc, S.budgets.bizGoal * 12, 'biz'));
   }
   card.append(...customBudgetBars('biz', list, p));
+  if (multiLine()) card.append(h('div', { class: 'sec-title' }, h('span', { text: '各事業線' })), lineTable(b.byLine));
   card.append(h('div', { class: 'sec-title' }, h('span', { text: '成本細項' }), h('span', { class: 'num exp', text: money(b.exp) })), catBars(b.ce, 'biz', 'expense'));
   card.append(h('div', { class: 'sec-title' }, h('span', { text: '收入來源' }), h('span', { class: 'num inc', text: money(b.inc) })), catBars(b.ci, 'biz', 'income'));
   return card;
+}
+function lineTable(byLine, withMargin) {
+  const cell = (v, cls, signed) => Math.abs(v) < 0.005 ? h('td', { class: 'muted', text: '—' }) : h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
+  return h('div', { class: 'tbl-wrap' }, h('table', {},
+    h('thead', {}, h('tr', {}, ['事業線', '收入', '成本', '損益', withMargin ? '毛利率' : null].filter(Boolean).map(x => h('th', { text: x })))),
+    h('tbody', {}, S.lines.map(l => {
+      const v = byLine.get(l.id) || { inc: 0, exp: 0 }, pr = v.inc - v.exp;
+      return h('tr', { class: 'clickable', onclick: () => goList({ scope: 'biz', line: l.id }) },
+        h('td', { text: `${l.emoji} ${l.name}` }), cell(v.inc, 'inc'), cell(v.exp, 'exp'), cell(pr, '', true),
+        withMargin ? h('td', { class: 'muted', text: v.inc > 0 ? (Math.round(pr / v.inc * 1000) / 10) + '%' : '—' }) : null);
+    }))));
+}
+function addLine() {
+  const name = (prompt('新的事業線名稱（例如：3D 列印配件）') || '').trim();
+  if (!name) return null;
+  if (S.lines.some(l => l.name === name)) { toast('已經有這個事業線'); return null; }
+  const l = { id: uid(), name, emoji: '📦' };
+  S.lines.push(l); reindex(); save();
+  return l;
 }
 function perCard(s, p, list) {
   const card = h('section', { class: 'card', 'aria-label': '個人細項' });
@@ -1169,7 +1222,7 @@ function txnRow(t, o = {}) {
       h('div', { class: 'sub' }, subParts.map(x => h('span', { text: x })))),
     h('span', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' } },
       h('span', { class: 'amt ' + (t.type === 'income' ? 'inc' : t.type === 'expense' ? (t.amount < 0 ? 'inc' : 'exp') : ''), text: amtTxt }),
-      h('span', { class: 'scope-mini' }, h('span', { class: 'dot ' + scope }), scope === 'tr' ? '轉帳' : SCOPE[scope])));
+      h('span', { class: 'scope-mini' }, h('span', { class: 'dot ' + scope }), scope === 'tr' ? '轉帳' : scope === 'biz' && multiLine() ? lineName(lineOf(t)) : SCOPE[scope])));
   return row;
 }
 
@@ -1183,6 +1236,7 @@ function filteredList(ignoreDay) {
     if (f.scope === 'transfer' && t.type !== 'transfer') return false;
     if ((f.scope === 'biz' || f.scope === 'per') && (t.type === 'transfer' || scopeOf(t) !== f.scope)) return false;
     if (f.cat && t.cat !== f.cat) return false;
+    if (f.line && (t.type === 'transfer' || scopeOf(t) !== 'biz' || lineOf(t) !== f.line)) return false;
     if (f.acc && t.acc !== f.acc && t.to !== f.acc) return false;
     if (!ignoreDay && f.day && t.date !== f.day) return false;
     if (q) {
@@ -1203,6 +1257,7 @@ function viewList() {
     chip('個人', f.scope === 'per', () => setScope('per'), 'per'),
     chip('轉帳', f.scope === 'transfer', () => setScope('transfer'), 'tr'),
     chip(f.cat ? `類別：${catName(f.cat)} ✕` : '類別 ▾', !!f.cat, () => { if (f.cat) { f.cat = null; render({ stay: true }); } else pickCategory(id => { f.cat = id; const c = catMap.get(id); if (c && f.scope !== 'all') f.scope = c.scope; render({ stay: true }); }, f.scope === 'biz' || f.scope === 'per' ? f.scope : null); }),
+    multiLine() ? chip(f.line ? `事業線：${lineName(f.line)} ✕` : '事業線 ▾', !!f.line, () => { if (f.line) { f.line = null; render({ stay: true }); } else pickLine(id => { f.line = id; f.scope = 'biz'; render({ stay: true }); }); }) : null,
     chip(f.acc ? `帳戶：${accName(f.acc)} ✕` : '帳戶 ▾', !!f.acc, () => { if (f.acc) { f.acc = null; render({ stay: true }); } else pickAccount(id => { f.acc = id; render({ stay: true }); }); }),
     chip(f.q ? `搜尋：${f.q} ✕` : '🔍 搜尋', !!f.q || U.showSearch, () => { if (f.q) { f.q = ''; U.showSearch = false; } else U.showSearch = !U.showSearch; render({ stay: true }); })));
   if (U.showSearch && !f.q) {
@@ -1280,6 +1335,10 @@ function selectBar(list) {
       for (const t of S.txns) if (sel.has(t.id)) { if (t.type === c.kind) { t.cat = id; n++; } else skip++; }
       save(); U.select = null; render({ keep: true }); toast(`已改 ${n} 筆${skip ? `，${skip} 筆收支類型不同沒改` : ''}`);
     }, null, true), text: '改類別' }),
+    multiLine() ? h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickLine(id => {
+      let n = 0, skip = 0; for (const t of S.txns) if (sel.has(t.id)) { if (t.type !== 'transfer' && scopeOf(t) === 'biz') { t.line = id; n++; } else skip++; }
+      save(); U.select = null; render({ keep: true }); toast(`已改 ${n} 筆的事業線${skip ? `，${skip} 筆不是工作室的沒改` : ''}`);
+    }), text: '改事業線' }) : null,
     h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickAccount(id => {
       let n = 0; for (const t of S.txns) if (sel.has(t.id)) { t.acc = id; n++; }
       save(); U.select = null; render({ keep: true }); toast(`已改 ${n} 筆的帳戶`);
@@ -1300,6 +1359,10 @@ function pickCategory(onPick, scopeOnly, both) {
     body.append(h('div', { class: 'cats' }, cats.map(c => h('button', { class: 'cat', onclick: () => { closeSheet(); onPick(c.id); } }, h('span', { class: 'e', text: c.emoji }), h('span', { class: 'nm', text: c.name })))));
   }
   openSheet(both ? '改成哪個類別？' : '選擇類別', body);
+}
+function pickLine(onPick) {
+  openSheet('選擇事業線', h('div', { class: 'list' }, S.lines.map(l => h('button', { class: 'li', onclick: () => { closeSheet(); onPick(l.id); } },
+    h('span', { class: 'tile', style: { background: 'var(--biz-wash)' }, text: l.emoji }), h('span', { class: 'grow', text: l.name })))));
 }
 function pickAccount(onPick) {
   const bal = balances();
@@ -1330,6 +1393,7 @@ function openEditor(t0, preset = {}) {
     : { type: preset.type || 'expense', acc: preset.acc || null, to: preset.to || null, cat: null, note: preset.note || '', date: preset.date || U.f.day || todayStr() };
   st.scope = src && src.type !== 'transfer' ? scopeOf(src) : (preset.scope || (U.tab === 'list' && (U.f.scope === 'biz' || U.f.scope === 'per') ? U.f.scope : S.settings.lastScope || 'per'));
   st.rep = 'none';
+  st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
   let photos = t0 && t0.photos ? t0.photos.slice() : [];
   const added = [], removed = [];
   let committed = false;
@@ -1382,6 +1446,9 @@ function openEditor(t0, preset = {}) {
       seg([['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']], st.type, v => { st.type = v; st.acc = null; fixDefaults(); draw(); }, 'wide')));
     if (st.type !== 'transfer') scroll.append(h('div', { class: 'ed-top' },
       seg([['biz', '工作室', 'biz'], ['per', '個人', 'per']], st.scope, v => { st.scope = v; st.acc = null; fixDefaults(); draw(); }, 'wide scope')));
+    if (st.type !== 'transfer' && st.scope === 'biz') scroll.append(h('div', { class: 'accs' },
+      S.lines.map(l => h('button', { class: 'chip' + (st.line === l.id ? ' on' : ''), onclick: () => { st.line = l.id; draw(); } }, h('span', { text: l.emoji }), l.name)),
+      h('button', { class: 'chip', onclick: () => { const l = addLine(); if (l) { st.line = l.id; draw(); } } }, '＋ 事業線')));
     scroll.append(h('div', { class: 'amount' }, refund ? h('div', { class: 'small muted', text: '這筆是退款，會從支出扣掉' }) : null, amountExpr, amountVal));
     updateAmount();
     if (st.type !== 'transfer') {
@@ -1439,6 +1506,7 @@ function openEditor(t0, preset = {}) {
     else if (!st.cat) return toast('請選類別');
     const t = { id: t0 ? t0.id : uid(), type: st.type, amount: refund && st.type === 'expense' ? -amt : amt, acc: st.acc, to: st.type === 'transfer' ? st.to : null, cat: st.type === 'transfer' ? null : st.cat, note: (st.note || '').trim(), date: st.date || todayStr(), created: t0 ? t0.created : Date.now(), batch: t0 ? t0.batch || null : null, rec: t0 ? t0.rec || null : null };
     if (photos.length) t.photos = photos.slice();
+    if (st.type !== 'transfer' && st.scope === 'biz' && st.line) { t.line = st.line; S.settings.lastLine = st.line; }
     if (t0) { const i = S.txns.findIndex(x => x.id === t0.id); if (i >= 0) S.txns[i] = t; } else S.txns.push(t);
     S.settings.last[lastKey()] = st.acc; if (st.type !== 'transfer') S.settings.lastScope = st.scope;
     if (isNew && st.rep !== 'none') {
@@ -1533,6 +1601,7 @@ function viewYear() {
           h('td', { text: (c ? c.emoji + ' ' + c.name : '（已刪除）') }), h('td', { class: cls, text: money(v) }), h('td', { text: total ? (Math.round(v / total * 1000) / 10) + '%' : '—' }), avg ? h('td', { text: elapsed ? money(Math.round(v / elapsed)) : '—' }) : null); }))))
         : h('div', { class: 'muted small', text: '沒有記錄' }));
   };
+  if (multiLine()) wrap.append(h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('span', { class: 'tag' }, h('span', { class: 'dot biz' }), '各事業線全年損益')), lineTable(b.byLine, true)));
   wrap.append(h('div', { class: 'grid2' }, catTable('工作室成本', b.ce, b.exp, 'biz', false, 'exp'), catTable('工作室收入', b.ci, b.inc, 'biz', false, 'inc')));
   wrap.append(catTable('個人支出', sum.per.ce, sum.per.exp, 'per', true, 'exp'));
   return wrap;
@@ -1849,6 +1918,7 @@ function viewSettings() {
     h('div', { class: 'li-label', text: '記帳設定' }),
     h('div', { class: 'list' },
       li('🏦', 'blue', '帳戶', `${liveAccounts().length} 個帳戶，${liveAccounts().filter(a => a.owner === 'biz').length} 個是工作室帳戶`, go('accounts')),
+      li('🧭', 'blue', '工作室事業線', S.lines.map(l => l.name).join('、'), go('lines')),
       li('🗂️', 'orange', '類別', '工作室與個人的收支類別、合併、排序', go('categories')),
       li('🎯', 'green', '預算與存錢目標', '總預算、類別預算、自訂預算、營收目標、存錢目標', go('budget')),
       li('🔁', 'violet', '固定收支', `${S.recurring.filter(r => r.active).length} 個進行中，每月、每週的房租、電信費`, go('recurring')),
@@ -1986,6 +2056,33 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') hiddenAt = Date.now();
   else if (hiddenAt && Date.now() - hiddenAt > 60000) showLock();
 });
+
+/* ----- business lines ----- */
+function viewLines() {
+  const wrap = h('div', { class: 'stack' });
+  const count = id => S.txns.filter(t => t.type !== 'transfer' && scopeOf(t) === 'biz' && lineOf(t) === id).length;
+  wrap.append(h('div', { class: 'list' }, S.lines.map((l, i) => h('div', { class: 'li' },
+    h('span', { class: 'tile', style: { background: 'var(--biz-wash)' }, text: l.emoji }),
+    h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editLine(l) }, h('div', { text: l.name + (i === 0 ? '（預設）' : '') }), h('div', { class: 'small muted', text: `${count(l.id)} 筆` })),
+    h('button', { class: 'icon-btn', 'aria-label': '上移', onclick: () => { if (i) { [S.lines[i - 1], S.lines[i]] = [S.lines[i], S.lines[i - 1]]; save(); render({ keep: true }); } }, text: '↑' })))));
+  wrap.append(h('button', { class: 'btn block primary', onclick: () => { if (addLine()) render({ keep: true }); }, text: '＋ 新增事業線' }));
+  wrap.append(h('p', { class: 'note small', text: '工作室的每一筆可以標在一條事業線上，總覽和年度總帳會分開算各條線的損益。類別是共用的（進貨、運費、包材…），用事業線區分是哪個生意的。沒標的會算在最上面那條（預設）。' }));
+  return wrap;
+}
+function editLine(l) {
+  const emoji = h('input', { value: l.emoji, maxlength: 4, style: { fontSize: '22px', textAlign: 'center' } });
+  const name = h('input', { value: l.name });
+  const used = S.txns.some(t => t.line === l.id) || (S.lines[0] && S.lines[0].id === l.id && S.txns.some(t => t.type !== 'transfer' && scopeOf(t) === 'biz' && !t.line));
+  openSheet('編輯事業線', h('div', {},
+    h('div', { class: 'fgrid', style: { gridTemplateColumns: '72px 1fr' } }, h('label', { class: 'field' }, h('span', { text: '圖示' }), emoji), h('label', { class: 'field' }, h('span', { text: '名稱' }), name)),
+    h('div', { class: 'row-btns' },
+      h('button', { class: 'btn primary', onclick: () => { if (!name.value.trim()) return toast('請輸入名稱'); l.name = name.value.trim(); l.emoji = emoji.value.trim() || '📦'; save(); closeSheet(); render({ keep: true }); }, text: '儲存' }),
+      S.lines.length > 1 ? h('button', { class: 'btn danger', onclick: () => {
+        if (used) return toast('這條事業線有記錄，先在明細把它們改到別的事業線');
+        if (!confirm(`刪除「${l.name}」？`)) return;
+        S.lines = S.lines.filter(x => x.id !== l.id); S.rules.forEach(r => { if (r.line === l.id) r.line = ''; }); save(); closeSheet(); render({ keep: true });
+      }, text: '刪除' }) : null)));
+}
 
 /* ----- accounts ----- */
 function viewAccounts() {
@@ -2309,7 +2406,7 @@ function viewBackup() {
 }
 
 /* ============ IMPORT (Money+ CSV) ============ */
-const IMP = { name: null, rows: null, header: null, hi: 0, map: {}, accMap: {}, skipDup: true, done: null, showMap: false, showRules: false };
+const IMP = { name: null, rows: null, header: null, hi: 0, map: {}, accMap: {}, rates: {}, skipDup: true, done: null, showMap: false, showRules: false };
 const FIELDS = [
   ['date', '日期', true, ['日期', '時間', '日期時間', '交易日期', '記帳日期', '账单日期', 'date', 'time', 'datetime']],
   ['type', '類型（支出/收入/轉帳）', false, ['類型', '收支', '收支類型', '交易類型', '帳單類型', '类型', 'type']],
@@ -2320,6 +2417,7 @@ const FIELDS = [
   ['to', '轉入帳戶', false, ['轉入帳戶', '目標帳戶', '收款帳戶', '转入账户', 'to account', 'toaccount']],
   ['member', '成員', false, ['成員', '成员', 'member']],
   ['scope', '公私（工作室／個人，有的話直接採用）', false, ['公私', '歸屬', 'scope']],
+  ['currency', '貨幣（外幣會換算成台幣）', false, ['貨幣', '幣別', '币种', '貨幣種類', 'currency']],
   ['note', '備註', false, ['備註', '备注', '說明', '描述', 'note', 'memo', 'remark']]
 ];
 async function readText(file) {
@@ -2353,9 +2451,31 @@ function guessMapping(header) {
   for (const [k, , , syn] of FIELDS) { if (map[k] != null) continue; const i = H.findIndex((x, j) => !used.has(j) && syn.some(s => x.includes(normH(s)))); if (i >= 0) { map[k] = i; used.add(i); } }
   return map;
 }
+/* the header row can sit below a summary block (Money+ puts 匯出統計 first), so score every early row */
 function findHeader(rows) {
-  for (let i = 0; i < Math.min(10, rows.length); i++) { const m = guessMapping(rows[i]); if (Object.keys(m).length >= 3) return i; }
-  return 0;
+  let best = -1, bestScore = 0;
+  for (let i = 0; i < Math.min(80, rows.length); i++) {
+    const H = rows[i].map(normH);
+    const score = FIELDS.filter(([, , , syn]) => H.some(x => syn.some(sy => normH(sy) === x))).length;
+    if (score > bestScore) { best = i; bestScore = score; }
+  }
+  return bestScore >= 3 ? best : 0;
+}
+const MISSING_ACC = '（已刪除的帳戶）';
+const isTWD = c => !c || /^(TWD|NTD|NT\$?|台幣|新台幣)$/i.test(c.trim());
+/* Money+ summary lines read like: 支出,JPY 29 筆 · ¥57717；TWD 4355 筆 · NT$1295798；約合：NT$1307341.40 */
+function guessRates(rows, hi) {
+  const rates = {};
+  for (const r of rows.slice(0, hi)) {
+    const line = r.join(',');
+    const m = line.match(/約合[:：]?\s*NT\$?\s*([\d,.]+)/); if (!m) continue;
+    const approx = parseFloat(m[1].replace(/,/g, ''));
+    const parts = [...line.matchAll(/([A-Z]{3})\s*\d+\s*筆\s*·\s*[^\d-]*([\d,.]+)/g)].map(x => [x[1], parseFloat(x[2].replace(/,/g, ''))]);
+    const twd = parts.filter(([c]) => isTWD(c)).reduce((a, [, v]) => a + v, 0);
+    const foreign = parts.filter(([c]) => !isTWD(c));
+    if (foreign.length === 1 && foreign[0][1] > 0 && !rates[foreign[0][0]]) rates[foreign[0][0]] = Math.round((approx - twd) / foreign[0][1] * 10000) / 10000;
+  }
+  return rates;
 }
 function parseDateStr(s) {
   s = String(s || '').trim(); let m;
@@ -2378,11 +2498,11 @@ function detectType(s, amt) {
   return amt < 0 ? 'expense' : 'income';
 }
 function guessAccType(n) {
-  if (/現金|现金|錢包|钱包|cash/i.test(n)) return 'cash';
+  if (/現金|现金|錢包|钱包|cash|日幣|日圓|外幣|美金|jpy|usd/i.test(n)) return 'cash';
+  if (/line ?pay|街口|悠遊|一卡通|icash|全支付|全盈|pi ?錢包|apple ?pay|電子/i.test(n)) return 'ewallet';
   if (/信用|卡$|card|visa|master|jcb/i.test(n)) return 'credit';
   if (/證券|证券|股|投資|投资|基金/i.test(n)) return 'stock';
-  if (/line ?pay|街口|悠遊|一卡通|全支付|pi|apple ?pay|電子/i.test(n)) return 'ewallet';
-  if (/銀行|银行|郵局|邮局|帳戶|元大|國泰|中信|台新|玉山|富邦|永豐|bank/i.test(n)) return 'bank';
+  if (/銀行|银行|郵局|邮局|帳戶|元大|國泰|中信|台新|玉山|富邦|永豐|台銀|臺銀|土銀|合庫|華南|彰銀|第一|兆豐|上海|凱基|將來|樂天|渣打|匯豐|星展|聯邦|遠東|新光|王道|台企|陽信|bank/i.test(n)) return 'bank';
   return 'other';
 }
 function guessEmoji(n, scope, kind) {
@@ -2394,6 +2514,7 @@ function guessEmoji(n, scope, kind) {
 }
 function ruleMatch(r, x) {
   let any = false;
+  if (r.kind && r.kind !== x.type) return false;
   if (r.cat && r.cat.trim()) { any = true; const c = r.cat.trim(); if (x.cat !== c && x.parent !== c) return false; }
   if (r.member && r.member.trim()) { any = true; if (x.member !== r.member.trim()) return false; }
   if (r.noteHas && r.noteHas.trim()) { any = true; const ks = splitList(r.noteHas).map(k => k.toLowerCase()); const n = x.note.toLowerCase(); if (!ks.some(k => n.includes(k))) return false; }
@@ -2418,23 +2539,33 @@ function buildImport() {
     if (!type) { skip(`類型「${typeRaw}」不支援`); continue; }
     amt = r2(Math.abs(amt));
     if (!amt) { skip('金額是 0'); continue; }
+    const cur = get('currency').toUpperCase();
+    let fx = '';
+    if (!isTWD(cur)) {
+      const rate = +IMP.rates[cur];
+      if (!(rate > 0)) { skip(`${cur} 沒有填匯率`); continue; }
+      fx = `${cur} ${amt.toLocaleString('zh-TW')}`; amt = Math.round(amt * rate);
+    }
     let refund = false;
     if (type === 'refund') { type = 'expense'; refund = true; }
     let acc = get('account'), to = get('to');
     if (type === 'transfer') {
       if (!to) { const parts = acc.split(/\s*(?:→|->|=>|＞|>|⇒)\s*/); if (parts.length === 2) { acc = parts[0].trim(); to = parts[1].trim(); } }
-      if (!acc || !to) { skip('轉帳缺少轉出或轉入帳戶'); continue; }
+      if (!acc && !to) { skip('轉帳缺少帳戶'); continue; }
+      if (!to) to = MISSING_ACC; if (!acc) acc = MISSING_ACC;
     }
     if (!acc) acc = '未指定帳戶';
     const main = get('category'), sub = get('sub');
     const cat = sub || main || '未分類';
     const x = { date, type, amt, acc, to, cat, parent: sub ? main : '', note: get('note'), member: get('member'), scope: 'per', target: cat };
     if (refund) { x.amt = -amt; x.note = ('退款 ' + x.note).trim(); }
+    if (fx) x.note = (x.note + `（${fx}）`).trim();
     const sc = get('scope');
     if (type !== 'transfer') {
       if (/工作室|公|biz|business/i.test(sc)) x.scope = 'biz';
       else if (/個人|私|per|personal/i.test(sc)) x.scope = 'per';
-      else { const ri = S.rules.findIndex(rl => ruleMatch(rl, x)); if (ri >= 0) { const rule = S.rules[ri]; x.rule = ri; x.scope = rule.scope; x.target = (rule.target || '').trim() || cat; } }
+      else { const ri = S.rules.findIndex(rl => ruleMatch(rl, x)); if (ri >= 0) { const rl = S.rules[ri]; x.rule = ri; x.scope = rl.scope; x.line = rl.scope === 'biz' && lineIdx.has(rl.line) ? rl.line : ''; x.target = (rl.target || '').trim() || cat; } }
+      if (x.scope === 'biz' && !x.line) x.line = (S.lines[0] || {}).id || '';
     }
     out.push(x);
   }
@@ -2463,15 +2594,22 @@ function viewImport() {
           save(); toast(n ? `已校正 ${n} 個帳戶` : '沒有填任何帳戶'); IMP.done = null; U.page = null; U.tab = 'home'; render();
         }, text: '套用並回到總覽' }),
         h('button', { class: 'btn', onclick: () => { IMP.done = null; U.page = null; U.tab = 'home'; render(); }, text: '稍後再校正' }))));
+    const used = new Set(S.txns.flatMap(t => [t.acc, t.to]));
+    const unused = S.accounts.filter(a => !used.has(a.id) && !(+a.initial) && !S.recurring.some(r => r.acc === a.id || r.to === a.id) && !S.annual.some(x => x.acc === a.id));
+    if (unused.length) wrap.append(h('section', { class: 'card' },
+      h('h2', { text: '沒用到的帳戶' }),
+      h('p', { class: 'note small', style: { marginTop: 0 }, text: `${unused.map(a => a.name).join('、')} 沒有任何記錄，可能是 App 一開始內建的範例帳戶。` }),
+      h('button', { class: 'btn block', onclick: () => { const ids = new Set(unused.map(a => a.id)); S.accounts = S.accounts.filter(a => !ids.has(a.id)); save(); render({ keep: true }); toast(`已刪除 ${ids.size} 個帳戶`); }, text: '刪除這些帳戶' })));
     return wrap;
   }
   const file = h('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', hidden: true, onchange: async e => {
     const f = e.target.files[0]; if (!f) return;
-    if (/\.xlsx?$/i.test(f.name)) return toast('請在 Money+ 選擇匯出 CSV 格式');
+    if (/\.(xlsx?|numbers)$/i.test(f.name)) return toast('這是試算表檔，請在 Money+ 選擇匯出 CSV');
     try {
       const rows = parseCSV(await readText(f));
       if (rows.length < 2) throw new Error('檔案裡沒有資料');
       IMP.name = f.name; IMP.rows = rows; IMP.hi = findHeader(rows); IMP.header = rows[IMP.hi]; IMP.map = guessMapping(IMP.header); IMP.accMap = {};
+      IMP.rates = guessRates(rows, IMP.hi);
       render({ stay: true });
     } catch (err) { toast('讀取失敗：' + err.message); }
   } });
@@ -2496,6 +2634,15 @@ function viewImport() {
 
     if (missing.length) { wrap.append(rulesCard(null), h('div', { class: 'banner' }, '⚠️ ', `還缺：${missing.join('、')}`)); return wrap; }
 
+    const curCol = IMP.map.currency;
+    if (curCol != null) {
+      const curs = [...new Set(IMP.rows.slice(IMP.hi + 1).map(r => String(r[curCol] || '').trim().toUpperCase()).filter(c => !isTWD(c)))];
+      if (curs.length) wrap.append(h('section', { class: 'card' },
+        h('h2', { text: '外幣匯率' }),
+        h('p', { class: 'note small', style: { marginTop: 0 }, text: '有外幣的記錄會換算成台幣，原本的外幣金額會寫在備註裡。' + (curs.some(c => IMP.rates[c]) ? '已經從 Money+ 的匯出統計算出它用的匯率，不對可以改。' : '') }),
+        curs.map(c => h('label', { class: 'field' }, h('span', { text: `1 ${c} ＝ 幾元台幣` }),
+          h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: IMP.rates[c] || '', placeholder: '例如 0.21', onchange: e => { IMP.rates[c] = +e.target.value; render({ keep: true }); } })))));
+    }
     const res = buildImport();
     wrap.append(rulesCard(res));
     const accNames = [...new Set(res.out.flatMap(x => x.type === 'transfer' ? [x.acc, x.to] : [x.acc]))];
@@ -2503,8 +2650,9 @@ function viewImport() {
       h('h2', { text: '4. 帳戶對應' }),
       h('p', { class: 'note small', style: { marginTop: 0 }, text: '同名的會自動對到現有帳戶，其他會新增。' }),
       accNames.map(n => {
-        const exist = S.accounts.find(a => a.name === n);
-        if (IMP.accMap[n] == null) IMP.accMap[n] = exist ? exist.id : 'new';
+        const low = x => x.toLowerCase().replace(/\s/g, '');
+        const exist = S.accounts.find(a => a.name === n) || S.accounts.find(a => !a.archived && low(n).length >= 2 && low(a.name).includes(low(n)));
+        if (IMP.accMap[n] == null) IMP.accMap[n] = exist && n !== MISSING_ACC ? exist.id : 'new';
         return h('label', { class: 'field' }, h('span', { text: n }),
           h('select', { onchange: e => { IMP.accMap[n] = e.target.value; } },
             h('option', { value: 'new', selected: IMP.accMap[n] === 'new' ? true : null, text: `＋ 新增「${n}」（${ACC_TYPES[guessAccType(n)]}）` }),
@@ -2513,8 +2661,8 @@ function viewImport() {
 
     // preview buckets
     const buckets = new Map();
-    for (const x of res.out) { if (IMP.skipDup && x.dup) continue; const k = x.type === 'transfer' ? 'tr' : `${x.scope}|${x.type}|${x.target}`; const b = buckets.get(k) || { scope: x.scope, type: x.type, target: x.target, n: 0, sum: 0 }; b.n++; b.sum += x.amt; buckets.set(k, b); }
-    const list = [...buckets.values()].sort((a, b) => (a.type === 'transfer') - (b.type === 'transfer') || a.scope.localeCompare(b.scope) || a.type.localeCompare(b.type) || b.sum - a.sum);
+    for (const x of res.out) { if (IMP.skipDup && x.dup) continue; const k = x.type === 'transfer' ? 'tr' : `${x.scope}|${x.line || ''}|${x.type}|${x.target}`; const b = buckets.get(k) || { scope: x.scope, line: x.line, type: x.type, target: x.target, n: 0, sum: 0 }; b.n++; b.sum += x.amt; buckets.set(k, b); }
+    const list = [...buckets.values()].sort((a, b) => (a.type === 'transfer') - (b.type === 'transfer') || a.scope.localeCompare(b.scope) || String(a.line).localeCompare(String(b.line)) || a.type.localeCompare(b.type) || b.sum - a.sum);
     const n = res.out.filter(x => !(IMP.skipDup && x.dup)).length;
     const dates = res.out.map(x => x.date).sort();
     const bizSum = res.out.filter(x => x.scope === 'biz' && x.type !== 'transfer' && !(IMP.skipDup && x.dup));
@@ -2526,7 +2674,7 @@ function viewImport() {
       h('div', { class: 'tbl-wrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['歸屬', '匯入後類別', '筆數', '金額'].map(x => h('th', { text: x })))),
         h('tbody', {}, list.map(b => h('tr', {},
-          h('td', {}, b.type === 'transfer' ? h('span', { class: 'scope-mini' }, h('span', { class: 'dot tr' }), '轉帳') : h('span', { class: 'scope-mini' }, h('span', { class: 'dot ' + b.scope }), `${SCOPE[b.scope]}${KIND[b.type]}`)),
+          h('td', {}, b.type === 'transfer' ? h('span', { class: 'scope-mini' }, h('span', { class: 'dot tr' }), '轉帳') : h('span', { class: 'scope-mini' }, h('span', { class: 'dot ' + b.scope }), `${b.scope === 'biz' && multiLine() ? lineName(b.line) : SCOPE[b.scope]}${KIND[b.type]}`)),
           h('td', { text: b.type === 'transfer' ? '—' : b.target }), h('td', { text: String(b.n) }), h('td', { text: money(b.sum) })))))),
       h('button', { class: 'btn primary block', style: { marginTop: '12px' }, disabled: n ? null : true, onclick: () => doImport(res), text: `匯入 ${n} 筆` })));
   }
@@ -2539,9 +2687,10 @@ function viewImport() {
 }
 function ruleText(r) {
   const c = [];
-  if (r.cat) c.push(`類別「${r.cat}」`); if (r.noteHas) c.push(`備註含「${r.noteHas}」`); if (r.noteEmpty) c.push('沒備註');
+  if (r.kind) c.push(r.kind === 'income' ? '收入' : '支出'); if (r.cat) c.push(`類別「${r.cat}」`); if (r.noteHas) c.push(`備註含「${r.noteHas}」`); if (r.noteEmpty) c.push('沒備註');
   if (r.amounts) c.push(`金額 ${r.amounts}`); if (r.before) c.push(`${r.before} 以前`); if (r.member) c.push(`成員「${r.member}」`);
-  return `${c.join(' 且 ') || '（沒有條件，不會生效）'} → ${SCOPE[r.scope]}${r.target ? '・' + r.target : '（類別不變）'}`;
+  const ln = r.scope === 'biz' && multiLine() && lineIdx.has(r.line) ? '・' + lineName(r.line) : '';
+  return `${c.join(' 且 ') || '（沒有條件，不會生效）'} → ${SCOPE[r.scope]}${ln}${r.target ? '・' + r.target : '（類別不變）'}`;
 }
 function rulesCard(res) {
   const hits = {}; let fallback = 0;
@@ -2566,6 +2715,7 @@ function rulesCard(res) {
           h('button', { class: 'link', style: { marginRight: '12px' }, onclick: () => { if (i) { [S.rules[i - 1], S.rules[i]] = [S.rules[i], S.rules[i - 1]]; save(); render({ keep: true }); } }, text: '↑' }),
           h('button', { class: 'link', style: { color: 'var(--danger)' }, onclick: () => { S.rules.splice(i, 1); save(); render({ keep: true }); }, text: '刪除' }))),
       h('div', { class: 'fgrid' },
+        h('label', { class: 'field' }, h('span', { text: '收支' }), h('select', { onchange: e => upd('kind', e.target.value) }, [['', '支出和收入'], ['expense', '只看支出'], ['income', '只看收入']].map(([v, l]) => h('option', { value: v, selected: (r.kind || '') === v ? true : null, text: l })))),
         h('label', { class: 'field' }, h('span', { text: 'Money+ 類別是' }), inp('cat', '例如 卡牌牌')),
         h('label', { class: 'field' }, h('span', { text: '備註包含（逗號分隔）' }), inp('noteHas', '例如 clove, jtcc')),
         h('label', { class: 'field' }, h('span', { text: '金額是（逗號分隔）' }), inp('amounts', '例如 60, 120')),
@@ -2574,10 +2724,11 @@ function rulesCard(res) {
         h('label', { class: 'field', style: { flexDirection: 'row', alignItems: 'center', gap: '8px', paddingTop: '18px' } }, h('input', { type: 'checkbox', checked: r.noteEmpty, onchange: e => upd('noteEmpty', e.target.checked) }), h('span', { text: '備註是空的' }))),
       h('div', { class: 'rule-res' }, h('span', { text: '→' }),
         seg([['biz', '工作室', 'biz'], ['per', '個人', 'per']], r.scope, v => upd('scope', v), 'scope'),
+        r.scope === 'biz' && multiLine() ? h('select', { style: { width: 'auto' }, onchange: e => upd('line', e.target.value) }, S.lines.map(l => h('option', { value: l.id, selected: (r.line || S.lines[0].id) === l.id ? true : null, text: `${l.emoji} ${l.name}` }))) : null,
         h('input', { value: r.target || '', placeholder: '類別（空白＝沿用原類別）', onchange: e => upd('target', e.target.value) }))));
   });
   card.append(h('div', { class: 'row-btns' },
-    h('button', { class: 'btn sm', onclick: () => { S.rules.push({ id: uid(), cat: '', before: '', noteHas: '', noteEmpty: false, amounts: '', member: '', scope: 'biz', target: '' }); save(); render({ keep: true }); }, text: '＋ 新增規則' }),
+    h('button', { class: 'btn sm', onclick: () => { S.rules.push(rule({ line: (S.lines[0] || {}).id || '' })); save(); render({ keep: true }); }, text: '＋ 新增規則' }),
     h('button', { class: 'btn sm', onclick: () => { if (confirm('恢復成預設規則？')) { S.rules = defaultRules(); save(); render({ keep: true }); } }, text: '恢復預設' })));
   return card;
 }
@@ -2588,7 +2739,7 @@ function doImport(res) {
   for (const name of names) {
     const sel = IMP.accMap[name];
     if (sel && sel !== 'new' && accMap.has(sel)) accIds[name] = sel;
-    else { const a = { id: uid(), name, type: guessAccType(name), initial: 0, order: S.accounts.length, archived: false, closeDay: null, exclude: false, owner: 'per' }; S.accounts.push(a); accIds[name] = a.id; createdAcc.push(a.id); }
+    else { const miss = name === MISSING_ACC; const a = { id: uid(), name, type: miss ? 'other' : guessAccType(name), initial: 0, order: S.accounts.length, archived: miss, closeDay: null, exclude: miss, owner: 'per' }; S.accounts.push(a); accIds[name] = a.id; createdAcc.push(a.id); }
   }
   const ck = (s, k, n) => `${s}|${k}|${n}`;
   const catIdx = new Map(S.categories.map(c => [ck(c.scope, c.kind, c.name), c.id]));
@@ -2600,7 +2751,9 @@ function doImport(res) {
       const key = ck(x.scope, x.type, x.target); cat = catIdx.get(key);
       if (!cat) { const c = { id: uid(), scope: x.scope, kind: x.type, emoji: guessEmoji(x.target, x.scope, x.type), name: x.target, order: sortedCats(x.scope, x.type, true).length, archived: false }; S.categories.push(c); catIdx.set(key, c.id); cat = c.id; createdCat.push(c.id); reindex(); }
     }
-    S.txns.push({ id: uid(), type: x.type, amount: x.amt, acc: accIds[x.acc], to: x.type === 'transfer' ? accIds[x.to] : null, cat, note: x.note, date: x.date, created: base + n, batch, rec: null });
+    const tx = { id: uid(), type: x.type, amount: x.amt, acc: accIds[x.acc], to: x.type === 'transfer' ? accIds[x.to] : null, cat, note: x.note, date: x.date, created: base + n, batch, rec: null };
+    if (x.type !== 'transfer' && x.scope === 'biz' && x.line) tx.line = x.line;
+    S.txns.push(tx);
     n++;
   }
   S.imports.push({ id: batch, at: Date.now(), file: IMP.name, count: n, createdAcc, createdCat });
