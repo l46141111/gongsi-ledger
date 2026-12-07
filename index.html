@@ -46,7 +46,10 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--paper);color:var(--ink);
   font:15px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
-  -webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+  -webkit-text-size-adjust:100%;overscroll-behavior:none}
+/* 固定的外框：只有中間的內容捲動，上面的標題列和下面的分頁列不會跟著滑 */
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;height:100dvh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 input,select,textarea{background:var(--surface-2);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:10px 12px;width:100%;min-width:0}
@@ -62,7 +65,7 @@ html.cm-intl{--gain:var(--green);--gain-bar:var(--green-bar);--loss:var(--red);-
 [hidden]{display:none!important}
 
 /* ---------- top bar ---------- */
-#topbar{position:sticky;top:0;z-index:20;padding:calc(var(--safe-t) + 8px) 16px 10px;color:#fff;
+#topbar{position:relative;flex:none;z-index:20;padding:calc(var(--safe-t) + 8px) 16px 10px;color:#fff;
   background:linear-gradient(180deg,var(--band),var(--band-2))}
 #topbar .icon-btn{color:#fff}
 #topbar .icon-btn:active{background:rgba(255,255,255,.14)}
@@ -72,7 +75,7 @@ html.cm-intl{--gain:var(--green);--gain-bar:var(--green-bar);--loss:var(--red);-
 #topbar .btn{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
 #topbar .muted{color:rgba(255,255,255,.7)}
 #topbar.scrolled{box-shadow:0 6px 16px -10px rgba(10,15,40,.6)}
-body.home{background:linear-gradient(var(--band-2),var(--band-2)) top/100% calc(var(--safe-t) + 150px) no-repeat,var(--paper)}
+body.home #view{background:linear-gradient(var(--band-2),var(--band-2)) 0 0/100% var(--band-h,54px) no-repeat local,var(--paper)}
 .top-row{display:flex;align-items:center;gap:8px;min-height:36px}
 .brand{display:flex;align-items:center;gap:8px;font-size:18px;flex:1;letter-spacing:.5px}
 .brand b{font-weight:700}
@@ -95,7 +98,8 @@ body.home{background:linear-gradient(var(--band-2),var(--band-2)) top/100% calc(
 .seg.scope button.on.per{background:var(--per);color:#fff}
 
 /* ---------- layout ---------- */
-main{padding:4px 14px calc(120px + var(--safe-b));max-width:760px;margin:0 auto}
+main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
+  padding:4px max(14px,calc(50% - 366px)) calc(120px + var(--safe-b))}
 .stack>*+*{margin-top:12px}
 .card{background:var(--surface);border-radius:var(--r-card);padding:14px 16px;border:1px solid var(--hair)}
 .card h2{font-size:15px;margin:0 0 8px;font-weight:650}
@@ -303,13 +307,17 @@ main{padding:4px 14px calc(120px + var(--safe-b));max-width:760px;margin:0 auto}
 :root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647}
 @media (prefers-color-scheme:dark){:root{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
 .chart-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 2px;scrollbar-width:none}.chart-tabs::-webkit-scrollbar{display:none}
-.donut{display:flex;justify-content:center;padding:2px 0 8px}
-.donut svg{width:min(230px,64vw);height:auto;display:block}
-.donut .c-k{font-size:11px;fill:var(--ink-2)}
-.donut .c-v{font-family:var(--num);font-weight:700;font-size:20px;fill:var(--ink)}
-.legend-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 0;border-top:1px solid var(--hair);text-align:left}
-.legend-row .sw{width:10px;height:10px;border-radius:50%;flex:none}
-.legend-row .em{font-size:20px;width:26px;text-align:center;flex:none}
+.donut{display:flex;justify-content:center;padding:0 0 6px;margin:0 -8px}
+.donut svg{width:100%;max-width:400px;height:auto;display:block;overflow:visible}
+.donut .c-k{font-size:12px;fill:var(--ink-2)}
+.donut .c-v{font-family:var(--num);font-weight:700;font-size:22px;fill:var(--ink)}
+.donut .c-lead{fill:none;stroke:var(--axis);stroke-width:1}
+.donut .c-lbl{font-size:12.5px;font-weight:600;fill:var(--ink)}
+.donut .c-pct{font-family:var(--num);font-size:12px;fill:var(--ink-2)}
+.legend-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;border-top:1px solid var(--hair);text-align:left}
+.legend-row .em{font-size:18px;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
+.legend-row .lg-bar{height:4px;border-radius:2px;background:var(--surface-2);margin-top:5px;overflow:hidden}
+.legend-row .lg-bar i{display:block;height:100%;border-radius:2px}
 .legend-row .pc{width:52px;text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums;flex:none}
 .legend-row .vv{min-width:86px;text-align:right;font-family:var(--num);font-weight:700;font-variant-numeric:tabular-nums;flex:none}
 
@@ -321,13 +329,13 @@ main{padding:4px 14px calc(120px + var(--safe-b));max-width:760px;margin:0 auto}
 .sheet-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;position:relative}
 .sheet-head::before{content:'';position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--surface-3)}
 .sheet-head h3{flex:1;margin:0;font-size:16px;text-align:center}
-.sheet-body{overflow-y:auto;padding:4px 16px calc(16px + var(--safe-b));flex:1;-webkit-overflow-scrolling:touch}
+.sheet-body{overflow-y:auto;overscroll-behavior:contain;padding:4px 16px calc(16px + var(--safe-b));flex:1;-webkit-overflow-scrolling:touch}
 @keyframes up{from{transform:translateY(48px);opacity:.3}to{transform:none;opacity:1}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 
 /* ---------- editor ---------- */
 .editor{display:flex;flex-direction:column;flex:1;min-height:0;padding:0;position:relative}
-.ed-scroll{flex:1;min-height:0;overflow-y:auto;padding:4px 14px 8px;-webkit-overflow-scrolling:touch}
+.ed-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 8px;-webkit-overflow-scrolling:touch}
 .ed-top{display:flex;gap:8px;margin-bottom:8px}
 .ed-top>.seg{flex:1}
 .amount{display:flex;flex-direction:column;align-items:flex-end;padding:2px 4px 6px;border-bottom:1px solid var(--hair);margin-bottom:10px}
@@ -402,6 +410,9 @@ th:first-child,td:first-child{text-align:left;font-family:inherit;font-size:13px
 th{font-weight:500;color:var(--ink-2);font-size:12px}
 tr.total td{font-weight:700;border-bottom:0;border-top:2px solid var(--axis)}
 tr.clickable{cursor:pointer}
+.stocks-tbl th{line-height:1.25;vertical-align:bottom}
+.stocks-tbl th small{font-size:11px}
+.stocks-tbl td{vertical-align:top}
 tr.clickable:active{background:var(--surface-2)}
 tr.cur td:first-child{font-weight:700}
 
@@ -578,7 +589,14 @@ function migrate(s) {
   // 舊版自動記的定期定額：記下原本預計扣多少，之後改設定也還能估算整股
   const recs = new Map((s.recurring || []).map(r => [r.id, r]));
   for (const t of s.txns || []) if (t.hold && t.dcaPlan == null && !t.dcaEst) {
-    const r = recs.get(t.rec); if (r && r.dca && Math.abs(r.amount - t.amount) < 0.001) t.dcaPlan = t.amount;
+    const r = recs.get(t.rec), hd = (s.holdings || []).find(x => x.id === t.hold);
+    if ((r && r.dca && Math.abs(r.amount - t.amount) < 0.001) || (hd && hd.dca && Math.abs((+hd.dca.amount || 0) - t.amount) < 0.001)) t.dcaPlan = t.amount;
+  }
+  // 美股的庫存成本改用美元（跟證券 App 一樣）；之前填的若看起來是台幣就換算
+  for (const hd of s.holdings || []) if (hd.mkt === 'us' && hd.base && !hd.base.cur) {
+    const b = hd.base, q = (s.quotes || {})['US:' + hd.sym], fx = ((s.quotes || {}).FX_USDTWD || {}).p;
+    const per = b.shares > 0 ? b.cost / b.shares : 0, pxu = q && q.p > 0 ? q.p : 0;
+    b.cur = per && pxu ? (per / pxu < 4 ? 'USD' : 'TWD') : (per && per < 3000 ? 'USD' : 'TWD');
   }
   return s;
 }
@@ -758,7 +776,8 @@ function runRecurring() {
     while (r.next <= today && guard++ < 400) {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
-      if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount); } }
+      if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount);
+        const f = S.quotes.FX_USDTWD; if (hd.mkt === 'us' && f && f.p > 0 && Date.now() - (f.at || 0) < 4 * 864e5) t.fx = f.p; } }
       S.txns.push(t);
       n++; r.next = nextDate(r.next, r.freq, r.day);
     }
@@ -980,26 +999,30 @@ function renderTabs() {
   const tabs = [['home', '記帳本', 'book'], ['wallet', '錢包', 'wallet'], ['charts', '圖表分析', 'chart'], ['settings', '更多', 'more']];
   $('#tabs').replaceChildren(...tabs.map(([k, label, ic]) => h('button', {
     class: !U.page && U.tab === k ? 'on' : '', 'aria-current': !U.page && U.tab === k ? 'page' : null,
-    onclick: () => { U.tab = k; U.page = null; U.select = null; render(); window.scrollTo(0, 0); }
+    onclick: () => { U.tab = k; U.page = null; U.select = null; render(); $('#view').scrollTop = 0; }
   }, h('span', { class: 'ti-wrap' }, icon(ic)), h('span', { text: label }))));
 }
-window.addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', window.scrollY > 4), { passive: true });
+$('#view').addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', $('#view').scrollTop > 4), { passive: true });
 
 /* ============ render ============ */
 function render(o = {}) {
   reindex();
   if (U.tab === 'list') U.tab = 'home';
   if (U.tab === 'cash' || U.tab === 'year') { U.chartTab = U.tab; U.tab = 'charts'; }
-  const y = window.scrollY;
+  const y = $('#view').scrollTop;
   renderTop();
   const views = { stocks: viewStocks, lines: viewLines, home: viewHome, wallet: viewWallet, charts: viewCharts, annual: viewAnnual, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup };
   const key = U.page || U.tab;
   document.body.classList.toggle('home', key === 'home' || key === 'wallet');
+  if (key === 'home' || key === 'wallet') {   // 深色底帶延伸到標題列下方 150px（扣掉瀏海那段）
+    const tb = $('#topbar'), safe = Math.max(0, parseFloat(getComputedStyle(tb).paddingTop) - 8);
+    document.body.style.setProperty('--band-h', Math.max(0, 150 - (tb.offsetHeight - safe)) + 'px');
+  }
   document.documentElement.classList.toggle('cm-intl', S.settings.colorMode === 'intl');
   $('#view').replaceChildren(views[key]());
   renderTabs();
   $('#fab').hidden = !!U.page || U.tab === 'settings' || !!U.select;
-  if (o.keep) window.scrollTo(0, y); else if (!o.stay) window.scrollTo(0, 0);
+  if (o.keep) $('#view').scrollTop = y; else if (!o.stay) $('#view').scrollTop = 0;
 }
 
 /* ============ HOME ============ */
@@ -1414,26 +1437,44 @@ function donutCard(map, label, kind) {
   const slices = entries.slice(0, 7).map(([id, v], i) => ({ id, v, color: `var(--s${i + 1})`, c: catMap.get(id) }));
   const rest = entries.slice(7);
   if (rest.length) slices.push({ id: null, v: rest.reduce((sm, [, v]) => sm + v, 0), color: 'var(--axis)', n: rest.length });
-  const cx = 100, cy = 100, R = 88, r = 56;
+  // 圓環外面直接標出主要類別（名稱＋比例），小於 4% 的只列在下面
+  const W = 360, H = 250, cx = W / 2, cy = H / 2, R = 84, r = 55;
   const pt = (rad, a) => `${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`;
   const arc = (a0, a1) => { const lg = a1 - a0 > Math.PI ? 1 : 0; return `M${pt(R, a0)}A${R},${R} 0 ${lg} 1 ${pt(R, a1)}L${pt(r, a1)}A${r},${r} 0 ${lg} 0 ${pt(r, a0)}Z`; };
-  const svg = sv('svg', { viewBox: '0 0 200 200', role: 'img', 'aria-label': `${label} ${money(total)}，${slices.map(x => `${x.c ? x.c.name : '其他'} ${Math.round(x.v / total * 100)}%`).join('，')}` });
+  const nameOf = x => x.c ? x.c.name : '其他';
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${label} ${money(total)}，${slices.map(x => `${nameOf(x)} ${Math.round(x.v / total * 100)}%`).join('，')}` });
   let a = -Math.PI / 2;
+  const labels = [];
   for (const x of slices) {
     const span = x.v / total * Math.PI * 2;
     if (span >= Math.PI * 2 - 1e-6) { svg.append(sv('path', { d: arc(a, a + Math.PI), fill: x.color }), sv('path', { d: arc(a + Math.PI, a + Math.PI * 2 - 1e-4), fill: x.color })); }
     else svg.append(sv('path', { d: arc(a, a + span), fill: x.color, stroke: 'var(--surface)', 'stroke-width': slices.length > 1 ? 2 : 0 }));
+    if (x.v / total >= 0.04) { const m = a + span / 2; labels.push({ x, m, right: Math.cos(m) >= 0, y: cy + (R + 14) * Math.sin(m) }); }
     a += span;
+  }
+  const GAP = 30, TOP = 18, BOT = H - 14;
+  for (const side of [true, false]) {
+    const g = labels.filter(l => l.right === side).sort((p, q) => p.y - q.y);
+    for (let i = 0; i < g.length; i++) g[i].ly = Math.max(g[i].y, i ? g[i - 1].ly + GAP : TOP);
+    for (let i = g.length - 1; i >= 0; i--) g[i].ly = Math.min(g[i].ly, i < g.length - 1 ? g[i + 1].ly - GAP : BOT);
+  }
+  for (const l of labels) {
+    const sx = l.right ? 1 : -1, x0 = cx + (R + 3) * Math.cos(l.m), y0 = cy + (R + 3) * Math.sin(l.m);
+    const x1 = cx + (R + 14) * Math.cos(l.m), xe = cx + sx * (R + 30), nm = nameOf(l.x);
+    svg.append(sv('polyline', { class: 'c-lead', points: `${x0.toFixed(1)},${y0.toFixed(1)} ${x1.toFixed(1)},${l.ly.toFixed(1)} ${xe.toFixed(1)},${l.ly.toFixed(1)}` }));
+    svg.append(sv('text', { class: 'c-lbl', x: xe + sx * 4, y: l.ly - 2, 'text-anchor': l.right ? 'start' : 'end', text: nm.length > 5 ? nm.slice(0, 5) + '…' : nm }));
+    svg.append(sv('text', { class: 'c-pct', x: xe + sx * 4, y: l.ly + 12, 'text-anchor': l.right ? 'start' : 'end', text: Math.round(l.x.v / total * 100) + '%' }));
   }
   svg.append(sv('text', { class: 'c-k', x: cx, y: cy - 8, 'text-anchor': 'middle', text: label }));
   svg.append(sv('text', { class: 'c-v', x: cx, y: cy + 16, 'text-anchor': 'middle', text: S.settings.hide ? '••' : compact(total) }));
   card.append(h('div', { class: 'donut' }, svg));
+  const top = slices[0] ? slices[0].v : 1;
   for (const x of slices) {
     const pc = (x.v / total * 100).toFixed(1) + '%';
     card.append(h('button', { class: 'legend-row', onclick: x.c ? () => goList({ scope: x.c.scope, cat: x.id }) : null, style: x.c ? null : { cursor: 'default' } },
-      h('span', { class: 'sw', style: { background: x.color } }),
-      h('span', { class: 'em', text: x.c ? x.c.emoji : '…' }),
+      h('span', { class: 'em', style: { background: `color-mix(in srgb, ${x.color} 16%, transparent)` }, text: x.c ? x.c.emoji : '…' }),
       h('span', { class: 'grow', style: { minWidth: 0 } }, h('div', { class: 'ellip', text: x.c ? x.c.name + (U.chartScope === 'all' ? `（${SCOPE[x.c.scope]}）` : '') : `其他 ${x.n} 項` }),
+        h('div', { class: 'lg-bar' }, h('i', { style: { width: Math.max(2, x.v / top * 100) + '%', background: x.color } })),
         (() => { const bud = x.c && kind === 'expense' && U.period.mode === 'month' ? +(S.budgets.cat[x.id] || 0) : 0; return bud ? h('div', { class: 'small ' + (x.v > bud ? 'alert' : 'muted'), text: x.v > bud ? `超過預算 ${money(x.v - bud)}` : `預算 ${money(bud)}，還剩 ${money(bud - x.v)}` }) : null; })()),
       h('span', { class: 'pc', text: pc }),
       h('span', { class: 'vv', text: money(x.v) })));
@@ -2580,7 +2621,7 @@ function venturesCard() {
 /* ---- 股票庫存與定期定額 ---- */
 const qKey = hd => (hd.mkt === 'us' ? 'US:' : 'TW:') + hd.sym;
 const fmtShares = n => S.settings.hide ? '••' : (Math.round(n * 1000) / 1000).toLocaleString('zh-TW', { maximumFractionDigits: 3 });
-const pct = (x, sign) => S.settings.hide ? '••' : (x > 0 && sign ? '+' : x < 0 ? '−' : '') + (Math.round(Math.abs(x) * 1000) / 10).toFixed(1) + '%';
+const pct = (x, sign, dp = 1) => S.settings.hide ? '••' : (x > 0 && sign ? '+' : x < 0 ? '−' : '') + (Math.round(Math.abs(x) * 100 * 10 ** dp) / 10 ** dp).toFixed(dp) + '%';
 const parseDays = str => [...new Set(String(str || '').split(/[^0-9]+/).map(Number).filter(d => d >= 1 && d <= 31))].sort((a, b) => a - b);
 const dcaText = hd => hd.dca && hd.dca.amount > 0 && hd.dca.days.length ? `每月 ${hd.dca.days.join('、')} 號扣 ${money(hd.dca.amount)}${hd.dca.on === false ? '（暫停）' : ''}` : '沒有定期定額';
 function nextDay(day) {
@@ -2626,7 +2667,9 @@ function dcaPlanned(t) {
   if (t.dcaEst && t.dcaEst.planned > 0) return t.dcaEst.planned;
   if (t.dcaPlan > 0) return t.dcaPlan;
   const r = t.rec ? S.recurring.find(x => x.id === t.rec) : null;   // 舊版自動記的扣款
-  return r && r.dca && Math.abs(r.amount - t.amount) < 0.001 ? t.amount : null;
+  if (r && r.dca && Math.abs(r.amount - t.amount) < 0.001) return t.amount;
+  const hd = S.holdings.find(x => x.id === t.hold);   // 排程被舊版重建過：跟設定的扣款金額一樣就算
+  return hd && hd.dca && Math.abs((+hd.dca.amount || 0) - t.amount) < 0.001 ? t.amount : null;
 }
 function settleDCA() {
   let n = 0;
@@ -2655,18 +2698,33 @@ function dcaLabel(t) {
   const hd = S.holdings.find(x => x.id === t.hold);
   return dcaWhole(hd) && dcaPlanned(t) && t.date >= addDays(todayStr(), -14) ? '待股價' : '';
 }
+/* 跟元大的庫存畫面一樣：台股損益先扣掉賣出時的手續費 0.1425% 和證交稅；美股用美元算，不扣費用 */
+const TW_SELL_FEE = 0.001425;
+const twTax = sym => /B$/.test(sym) ? 0 : /^00/.test(sym) ? 0.001 : 0.003;   // 債券 ETF 免稅、ETF 0.1%、股票 0.3%
+const fxNow = () => { const f = S.quotes.FX_USDTWD; return f && f.p > 0 ? f.p : null; };
 function holdingStats(hd) {
-  const b = hd.base || { date: '0000-00-00', shares: 0, cost: 0 };
-  const px = priceTWD(hd), q = S.quotes[qKey(hd)] || null;
-  let shares = +b.shares || 0, cost = +b.cost || 0, buys = 0;
+  const us = hd.mkt === 'us', b = hd.base || { date: '0000-00-00', shares: 0, cost: 0 };
+  const q = S.quotes[qKey(hd)] || null, pxL = q && q.p > 0 ? q.p : null, fx = fxNow();
+  let shares = +b.shares || 0, cost = +b.cost || 0, buys = 0, est = false;   // cost: 台股台幣、美股美元
+  if (us && b.cur === 'TWD') cost = fx ? cost / fx : 0;
   for (const t of S.txns) {
     if (t.hold !== hd.id || t.date <= b.date) continue;
-    cost += t.amount; buys++;
-    shares += t.sh != null ? t.sh : (px ? t.amount / px : 0);
+    const add = us ? (t.usd != null ? t.usd : (t.fx || fx) ? t.amount / (t.fx || fx) : 0) : t.amount;
+    cost += add; buys++;
+    if (t.sh != null) shares += t.sh; else if (pxL) shares += add / pxL;
+    if (!t.dcaEst || t.dcaEst.est) est = true;
   }
-  const value = px != null ? shares * px : null, pl = value != null ? value - cost : null;
-  return { shares, cost, buys, px, q, value, pl, ret: pl != null && cost > 0 ? pl / cost : null, day: q && q.prev > 0 ? (q.p - q.prev) / q.prev : null, set: !!hd.base };
+  let valueL = null, sellCost = 0, plL = null;
+  if (pxL != null) {
+    if (us) { valueL = Math.round(shares * pxL * 100) / 100; plL = Math.round((valueL - cost) * 100) / 100; }
+    else { valueL = Math.floor(shares * pxL + 1e-6); sellCost = Math.floor(valueL * TW_SELL_FEE + 1e-6) + Math.floor(valueL * twTax(hd.sym) + 1e-6); plL = valueL - sellCost - cost; }
+  }
+  const k = us ? fx : 1;
+  const value = valueL != null && k ? valueL * k : null, pl = plL != null && k ? plL * k : null;
+  return { shares, cost: k ? cost * k : null, costL: cost, buys, est, px: priceTWD(hd), pxL, q, us, value, valueL, pl, plL, sellCost,
+    avg: shares > 0 ? cost / shares : null, ret: plL != null && cost > 0 ? plL / cost : null, day: q && q.prev > 0 ? (q.p - q.prev) / q.prev : null, set: !!hd.base };
 }
+const usd = (v, sign) => S.settings.hide ? '••' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + 'US$' + Math.abs(v).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function stocksValue() { return S.holdings.reduce((a, hd) => { const s = holdingStats(hd); return a + (s.set && s.value != null ? s.value : 0); }, 0); }
 
 /* quotes: public endpoints called from the phone; only ticker symbols leave the device */
@@ -2799,18 +2857,21 @@ function stocksCard() {
   const all = S.holdings.map(hd => [hd, holdingStats(hd)]);
   const ready = all.filter(([, x]) => x.set && x.value != null);
   if (ready.length) {
-    const tv = ready.reduce((a, [, x]) => a + x.value, 0), tc = ready.reduce((a, [, x]) => a + x.cost, 0), tp = tv - tc, cls = tp < 0 ? 'neg' : tp > 0 ? 'pos' : '';
-    card.append(h('div', { class: 'kpis' }, kpi('市值', money(Math.round(tv))), kpi('未實現損益', money(Math.round(tp), { sign: true }), cls), kpi('報酬率', tc > 0 ? pct(tp / tc, true) : '—', cls)));
+    const tv = ready.reduce((a, [, x]) => a + x.value, 0), tc = ready.reduce((a, [, x]) => a + x.cost, 0), tp = ready.reduce((a, [, x]) => a + x.pl, 0), cls = tp < 0 ? 'neg' : tp > 0 ? 'pos' : '';
+    card.append(h('div', { class: 'kpis' }, kpi('市值', money(Math.round(tv))), kpi('未實現損益', money(Math.round(tp), { sign: true }), cls), kpi('報酬率', tc > 0 ? pct(tp / tc, true, 2) : '—', cls)));
   }
-  const priceTxt = (hd, x) => !x.q ? '—' : (hd.mkt === 'us' ? 'US$' : '') + x.q.p.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  card.append(h('div', { class: 'tbl-wrap', style: { marginTop: '8px' } }, h('table', {},
-    h('thead', {}, h('tr', {}, ['代號', '股價', '市值', '損益'].map(x => h('th', { text: x })))),
+  const p2 = v => S.settings.hide ? '••' : (+v).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sgn = v => v < 0 ? 'neg' : v > 0 ? 'pos' : '';
+  const amt = (x, v, sign) => x.us ? usd(v, sign) : money(Math.round(v), sign ? { sign: true } : undefined);
+  card.append(h('div', { class: 'tbl-wrap stocks-tbl', style: { marginTop: '8px' } }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', { text: '代號' }), h('th', {}, '股價', h('br'), h('small', { text: '均價' })), h('th', {}, '市值', h('br'), h('small', { text: '成本' })), h('th', {}, '損益', h('br'), h('small', { text: '報酬率' })))),
     h('tbody', {}, all.map(([hd, x]) => h('tr', { class: 'clickable', onclick: () => editHolding(hd) },
-      h('td', {}, h('div', { style: { fontWeight: 650 }, text: hd.sym }), h('div', { class: 'small muted', text: x.set ? `${x.buys ? '約 ' : ''}${fmtShares(x.shares)} 股` : '還沒填股數' })),
-      h('td', {}, h('div', { text: priceTxt(hd, x) }), x.day != null ? h('div', { class: 'small ' + (x.day < 0 ? 'neg' : x.day > 0 ? 'pos' : 'muted'), text: pct(x.day, true) }) : null),
-      x.set && x.value != null ? h('td', { text: money(Math.round(x.value)) }) : h('td', { class: 'muted', text: '—' }),
-      x.set && x.pl != null ? h('td', {}, h('div', { class: x.pl < 0 ? 'neg' : x.pl > 0 ? 'pos' : '', text: money(Math.round(x.pl), { sign: true }) }), x.ret != null ? h('div', { class: 'small ' + (x.ret < 0 ? 'neg' : x.ret > 0 ? 'pos' : 'muted'), text: pct(x.ret, true) }) : null)
+      h('td', {}, h('div', { style: { fontWeight: 650 }, text: hd.sym }), h('div', { class: 'small muted', text: x.set ? `${x.est ? '約 ' : ''}${x.us ? (S.settings.hide ? '••' : (Math.round(x.shares * 1e5) / 1e5).toLocaleString('zh-TW', { maximumFractionDigits: 5 })) : fmtShares(x.shares)} 股` : '還沒填股數' })),
+      h('td', {}, h('div', { class: x.day != null ? sgn(x.day) : '', text: x.pxL != null ? (x.us ? 'US$' : '') + p2(x.pxL) : '—' }), x.set && x.avg != null ? h('div', { class: 'small muted', text: (x.us ? 'US$' : '') + p2(x.avg) }) : null),
+      x.set && x.valueL != null ? h('td', {}, h('div', { text: amt(x, x.valueL) }), h('div', { class: 'small muted', text: amt(x, x.costL) })) : h('td', { class: 'muted', text: '—' }),
+      x.set && x.plL != null ? h('td', {}, h('div', { class: sgn(x.plL), text: amt(x, x.plL, true) }), x.ret != null ? h('div', { class: 'small ' + (sgn(x.ret) || 'muted'), text: pct(x.ret, true, 2) }) : null)
         : h('td', {}, h('span', { class: 'small link', text: x.set ? '—' : '填庫存' }))))))));
+  if (all.some(([hd, x]) => x.set && !x.us)) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: '台股損益已先扣掉賣出時的手續費 0.1425% 和證交稅，跟元大的算法一樣。美股用美元，上面的合計用今天的匯率換成台幣。' }));
   const qs = all.map(([, x]) => x.q).filter(Boolean), fx = S.quotes.FX_USDTWD;
   const whens = [...new Set(all.map(([hd, x]) => x.q && x.q.when ? `${hd.sym} ${x.q.when}` : null).filter(Boolean))];
   const info = [];
@@ -2853,9 +2914,13 @@ function editHolding(hd0) {
   if (!hd.dca) hd.dca = { days: [], amount: 0, on: true };
   const sym = h('input', { value: hd.sym, placeholder: '例如 0050、VOO', autocapitalize: 'characters', autocomplete: 'off' });
   const name = h('input', { value: hd.name || '', placeholder: '選填，抓到股價會自動帶入' });
-  let mkt = hd.mkt || 'tw', twOpts = null;
+  let mkt = hd.mkt || 'tw', twOpts = null, costLbl = null, cost = null;
   const mktSeg = h('div', { class: 'ed-top' });
-  const drawMkt = () => { mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide')); if (twOpts) twOpts.hidden = mkt === 'us'; };
+  const drawMkt = () => {
+    mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide'));
+    if (twOpts) twOpts.hidden = mkt === 'us';
+    if (costLbl) { costLbl.textContent = mkt === 'us' ? '總成本（美元）' : '持有成本（台幣）'; cost.placeholder = mkt === 'us' ? '例如 846.88' : '例如 39713'; }
+  };
   drawMkt();
   const whole = h('input', { type: 'checkbox', checked: hd.dca.whole !== false });
   const feeIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: hd.dca.fee != null ? hd.dca.fee : DCA_FEE });
@@ -2865,7 +2930,9 @@ function editHolding(hd0) {
     h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '照元大的扣款結果通知：股數 = 扣款金額 ÷ 前一天收盤價（取整數），成交價接近當天均價，剩下的退回。實際成交價不公開，App 用證交所的均價估；跟通知不同時，點那筆記錄改成實際數字。' }));
   const x0 = holdingStats(hd0 || hd);
   const shares = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: hd.base ? hd.base.shares : '', placeholder: hd.base && x0.buys ? `App 估算現在約 ${Math.round(x0.shares * 1000) / 1000}` : '例如 120' });
-  const cost = h('input', { type: 'number', inputmode: 'decimal', value: hd.base ? hd.base.cost : '', placeholder: '台幣，含手續費' });
+  const fx0 = fxNow(), b0 = hd.base;
+  cost = h('input', { type: 'number', inputmode: 'decimal', value: b0 ? (hd.mkt === 'us' && b0.cur === 'TWD' && fx0 ? Math.round(b0.cost / fx0 * 100) / 100 : b0.cost) : '' });
+  costLbl = h('span'); drawMkt();
   const bdate = h('input', { type: 'date', value: todayStr() });
   const days = h('input', { value: hd.dca.days.join(', '), placeholder: '例如 7, 21', inputmode: 'numeric' });
   const amt = h('input', { type: 'number', inputmode: 'decimal', value: hd.dca.amount || '', placeholder: '台幣，例如 1600' });
@@ -2878,8 +2945,8 @@ function editHolding(hd0) {
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '代號' }), sym), h('div', { class: 'field' }, h('span', { text: '市場' }), mktSeg)),
     h('label', { class: 'field' }, h('span', { text: '名稱' }), name),
     h('div', { style: { fontWeight: 650, margin: '14px 0 4px' }, text: '目前庫存（看證券 App）' }),
-    h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: '填了才算得出市值和損益。這天之後的定期定額會自動加上去；之後想校正，再填一次今天的數字就好。' }),
-    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '股數' }), shares), h('label', { class: 'field' }, h('span', { text: '總成本' }), cost)),
+    h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: '照證券 App 的庫存畫面填股數和成本（美股填美元），才算得出市值和損益。這天之後的定期定額會自動加上去；想校正時再填一次今天的數字。' }),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '股數' }), shares), h('label', { class: 'field' }, costLbl, cost)),
     h('label', { class: 'field' }, h('span', { text: '這是哪天的數字' }), bdate),
     h('div', { style: { fontWeight: 650, margin: '14px 0 4px' }, text: '定期定額' }),
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '每月扣款日' }), days), h('label', { class: 'field' }, h('span', { text: '每次扣多少' }), amt)),
@@ -2900,7 +2967,7 @@ function editHolding(hd0) {
         const shv = shares.value.trim(), cv = cost.value.trim();
         const prevB = hd0 && hd0.base ? hd0.base : null;
         if (shv === '' && cv === '') hd.base = null;
-        else if (!prevB || +shv !== +prevB.shares || +cv !== +prevB.cost || bdate.value !== todayStr()) hd.base = { date: bdate.value || todayStr(), shares: +shv || 0, cost: +cv || 0 };
+        else if (!prevB || +shv !== +prevB.shares || +cv !== +prevB.cost || bdate.value !== todayStr() || (prevB.cur || 'TWD') !== (mkt === 'us' ? 'USD' : 'TWD')) hd.base = { date: bdate.value || todayStr(), shares: +shv || 0, cost: +cv || 0, cur: mkt === 'us' ? 'USD' : 'TWD' };
         if (isNew) S.holdings.push(hd); else Object.assign(hd0, hd);
         const target = isNew ? hd : hd0;
         applyDCA(target); runRecurring(); settleDCA(); save(); closeSheet(); render({ keep: true }); toast('已儲存');
