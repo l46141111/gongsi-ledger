@@ -570,6 +570,11 @@ function migrate(s) {
     }
     s.v = 2;
   }
+  if (s.settings && !s.settings.dcaFee0) {
+    for (const hd of s.holdings || []) if (hd.dca && hd.dca.fee === 1) hd.dca.fee = 0;
+    for (const hd of s.holdings || []) if (hd.dca) delete hd.dca.px;
+    s.settings.dcaFee0 = true;
+  }
   // 舊版自動記的定期定額：記下原本預計扣多少，之後改設定也還能估算整股
   const recs = new Map((s.recurring || []).map(r => [r.id, r]));
   for (const t of s.txns || []) if (t.hold && t.dcaPlan == null && !t.dcaEst) {
@@ -1639,7 +1644,7 @@ function openEditor(t0, preset = {}) {
     const px = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: e.px || (ref ? ref.px : '') || '', placeholder: '例如 94.1', 'aria-label': '成交價' });
     const fee = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: e.fee != null ? e.fee : dcaFee(hold), 'aria-label': '手續費' });
     const md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
-    const status = e.shares ? (e.est ? `用 ${md(e.day)} ${e.mode === 'close' ? '收盤價' : '開盤價'} ${pxTxt(e.px)} 估的，跟成交回報不同就改下面。` : '已照成交回報修正。')
+    const status = e.shares ? (e.est ? `${e.refDay ? `用 ${md(e.refDay)} 收盤 ${pxTxt(e.ref)} 算出買 ${e.shares} 股，` : ''}成交價用 ${md(e.day)} ${PX_NAME[e.src] || '股價'} ${pxTxt(e.px)} 估。跟元大的扣款結果通知不同就改下面。` : '已照扣款結果通知修正。')
       : '還沒抓到當天股價，先記扣款金額；股價出來後會自動估算。';
     const msg = h('div', { class: 'small', style: { marginTop: '6px' } });
     const recalc = () => {
@@ -1647,12 +1652,12 @@ function openEditor(t0, preset = {}) {
       if (!(n >= 1 && p > 0)) { msg.textContent = ''; dcaManual = null; return; }
       const amt = Math.floor(n * p + 1e-6) + f;
       dcaManual = { shares: n, px: p, fee: f }; expr = String(amt); updateAmount();
-      msg.textContent = `${n} 股 × ${pxTxt(p)} + 手續費 ${f} = ${money(amt)}` + (planned && planned > amt ? `，退回 ${money(planned - amt)}` : '');
+      msg.textContent = `${n} 股 × ${pxTxt(p)}${f ? ` + 手續費 ${f}` : ''} = ${money(amt)}` + (planned && planned > amt ? `，退回 ${money(planned - amt)}` : '');
     };
     [sh, px, fee].forEach(x => x.addEventListener('input', recalc));
     return h('div', { class: 'dca-box' },
-      h('div', { class: 'lbl', style: { marginTop: 0 }, text: `${hold.sym} 定期定額買到幾股` }),
-      h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: status + (oc ? ` 當天開盤 ${pxTxt(oc[0])}、收盤 ${pxTxt(oc[1])}。` : '') }),
+      h('div', { class: 'lbl', style: { marginTop: 0 }, text: `${hold.sym} 定期定額買到幾股（看扣款結果通知）` }),
+      h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: status + (oc ? ` 當天${oc[2] > 0 ? `均價 ${pxTxt(oc[2])}、` : ''}開盤 ${pxTxt(oc[0])}、收盤 ${pxTxt(oc[1])}。` : '') }),
       h('div', { class: 'fgrid3' },
         h('label', { class: 'field' }, h('span', { text: '股數' }), sh),
         h('label', { class: 'field' }, h('span', { text: '成交價' }), px),
@@ -2594,22 +2599,25 @@ function priceTWD(hd) {
   const fx = S.quotes.FX_USDTWD; return fx && fx.p > 0 ? q.p * fx.p : null;
 }
 function estShares(hd, amount) { const px = priceTWD(hd); return px ? amount / px : null; }
-/* 台股定期定額只買整股：扣款金額買得起幾股就買幾股，零頭退回。
-   證券商實際成交價不公開，這裡用證交所當天的開盤價（或收盤價）估算，使用者可依成交回報改成實際數字。 */
-const DCA_FEE = 1;
+/* 台股定期定額只買整股，零頭退回。照元大 2026/12/7 的扣款結果通知：
+   股數 = 扣款金額 ÷ 前一個交易日收盤價（當天的參考價），取整數；
+   成交價接近當天的成交均價（成交金額 ÷ 成交股數）；退款 = 扣款 − 股數 × 成交價（捨去小數），沒有另外扣手續費。
+   實際成交價不公開，所以用均價估，使用者可依通知改成實際數字。 */
+const DCA_FEE = 0;
 const dcaWhole = hd => !!hd && hd.mkt !== 'us' && !(hd.dca && hd.dca.whole === false);
 const dcaFee = hd => hd && hd.dca && hd.dca.fee != null && +hd.dca.fee >= 0 ? +hd.dca.fee : DCA_FEE;
-const dcaPxMode = hd => hd && hd.dca && hd.dca.px === 'close' ? 'close' : 'open';
 const pxTxt = v => (+v).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const PX_NAME = { avg: '均價', close: '收盤價', open: '開盤價' };
 function dcaDayPrice(hd, date) {
   const hs = (S.quotes.HIST || {})[hd.sym]; if (!hs) return null;
-  const end = addDays(date, 6), day = Object.keys(hs).filter(d => d >= date && d <= end).sort()[0];
+  const days = Object.keys(hs).sort(), end = addDays(date, 6), day = days.find(d => d >= date && d <= end);
   if (!day) return null;
-  const [o, c] = hs[day], px = dcaPxMode(hd) === 'close' ? c : (o || null);
-  return px > 0 ? { day, px, o, c } : null;
+  const [o, c, v] = hs[day], pd = days.filter(d => d < day).pop(), ref = pd && hs[pd][1] > 0 ? hs[pd][1] : null;
+  const [px, src] = v > 0 ? [v, 'avg'] : c > 0 ? [c, 'close'] : o > 0 ? [o, 'open'] : [null, null];
+  return px ? { day, px, src, ref: ref || px, refDay: ref ? pd : null, o, c, v } : null;
 }
-function dcaCalc(planned, px, fee) {
-  const shares = Math.floor((planned - fee) / px + 1e-9);
+function dcaCalc(planned, ref, px, fee) {
+  const shares = Math.floor((planned - fee) / ref + 1e-9);
   if (!(shares >= 1)) return null;
   const cost = Math.floor(shares * px + 1e-6);
   return { shares, cost, amount: cost + fee };
@@ -2631,11 +2639,11 @@ function settleDCA() {
       continue;
     }
     const got = dcaDayPrice(hd, t.date); if (!got) continue;
-    const fee = dcaFee(hd), c = dcaCalc(planned, got.px, fee); if (!c) continue;
+    const fee = dcaFee(hd), c = dcaCalc(planned, got.ref, got.px, fee); if (!c) continue;
     const e = t.dcaEst;
-    if (e && e.day === got.day && e.px === got.px && e.fee === fee && e.shares === c.shares && t.amount === c.amount) continue;
+    if (e && e.day === got.day && e.px === got.px && e.ref === got.ref && e.fee === fee && e.shares === c.shares && t.amount === c.amount) continue;
     t.amount = c.amount; t.sh = c.shares;
-    t.dcaEst = { planned, day: got.day, px: got.px, fee, shares: c.shares, mode: dcaPxMode(hd), est: true };
+    t.dcaEst = { planned, day: got.day, px: got.px, src: got.src, ref: got.ref, refDay: got.refDay, fee, shares: c.shares, est: true };
     n++;
   }
   return n;
@@ -2811,7 +2819,7 @@ function stocksCard() {
   if (info.length) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: info.join('；') }));
   const fail = S.settings.quoteFail || [];
   if (fail.length && !U.quoting) card.append(h('div', { class: 'small alert', style: { marginTop: '4px' }, text: `${fail.join('、')} 這次抓不到${qs.length ? '，顯示的是上次的價格' : ''}` }));
-  if (all.some(([, x]) => x.buys)) card.append(h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '台股定期定額依扣款日當天的股價估算買到的整股，零頭退回不算支出；跟成交回報不同時，點那筆記錄改成實際股數。' }));
+  if (all.some(([, x]) => x.buys)) card.append(h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '台股定期定額依前一天收盤價算股數、當天均價估成交價，零頭退回不算支出；跟扣款結果通知不同時，點那筆記錄改成實際數字。' }));
   const up = S.recurring.filter(r => r.dca && r.active && r.next).sort((a, b) => a.next.localeCompare(b.next));
   if (up.length) {
     const d = up[0].next, same = up.filter(r => r.next === d);
@@ -2850,15 +2858,11 @@ function editHolding(hd0) {
   const drawMkt = () => { mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide')); if (twOpts) twOpts.hidden = mkt === 'us'; };
   drawMkt();
   const whole = h('input', { type: 'checkbox', checked: hd.dca.whole !== false });
-  let pxMode = hd.dca.px === 'close' ? 'close' : 'open';
-  const pxSeg = h('div');
-  const drawPx = () => pxSeg.replaceChildren(seg([['open', '開盤價'], ['close', '收盤價']], pxMode, v => { pxMode = v; drawPx(); }, 'wide'));
-  drawPx();
   const feeIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: hd.dca.fee != null ? hd.dca.fee : DCA_FEE });
   twOpts = h('div', { hidden: mkt === 'us' ? true : null },
-    h('label', { class: 'li', style: { padding: '8px 0' } }, whole, h('span', { class: 'grow' }, h('div', { text: '只買整股，零頭退回' }), h('div', { class: 'small muted', text: '扣 1,600、一股 94 元就買 16 股，記實際花掉的錢' }))),
-    h('div', { class: 'fgrid' }, h('div', { class: 'field' }, h('span', { text: '用當天哪個價格估' }), pxSeg), h('label', { class: 'field' }, h('span', { text: '每筆手續費（元）' }), feeIn)),
-    h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '證券商實際的成交價不公開，App 用證交所當天的股價估算。第一次扣款後對一下證券 App 的成交回報，股數對不上就換另一個價格，或直接點那筆記錄改成實際數字。' }));
+    h('label', { class: 'li', style: { padding: '8px 0' } }, whole, h('span', { class: 'grow' }, h('div', { text: '只買整股，零頭退回' }), h('div', { class: 'small muted', text: '記實際花掉的錢，不是扣款金額' }))),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '另外扣的手續費（元）' }), feeIn), h('span')),
+    h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '照元大的扣款結果通知：股數 = 扣款金額 ÷ 前一天收盤價（取整數），成交價接近當天均價，剩下的退回。實際成交價不公開，App 用證交所的均價估；跟通知不同時，點那筆記錄改成實際數字。' }));
   const x0 = holdingStats(hd0 || hd);
   const shares = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: hd.base ? hd.base.shares : '', placeholder: hd.base && x0.buys ? `App 估算現在約 ${Math.round(x0.shares * 1000) / 1000}` : '例如 120' });
   const cost = h('input', { type: 'number', inputmode: 'decimal', value: hd.base ? hd.base.cost : '', placeholder: '台幣，含手續費' });
@@ -2892,7 +2896,7 @@ function editHolding(hd0) {
         const changedSym = sy !== hd.sym || mkt !== hd.mkt;
         hd.sym = sy; hd.mkt = mkt; hd.name = name.value.trim(); hd.pay = pay.value;
         hd.cat = cat.value || ensureCat('per', 'expense', 'ETF', '📈');
-        hd.dca = { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: whole.checked, px: pxMode, fee: feeIn.value.trim() === '' ? DCA_FEE : Math.max(0, +feeIn.value) };
+        hd.dca = { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: whole.checked, fee: feeIn.value.trim() === '' ? DCA_FEE : Math.max(0, +feeIn.value) };
         const shv = shares.value.trim(), cv = cost.value.trim();
         const prevB = hd0 && hd0.base ? hd0.base : null;
         if (shv === '' && cv === '') hd.base = null;

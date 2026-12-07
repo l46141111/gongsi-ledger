@@ -24,11 +24,12 @@ let prev = {};
 if (repo) try { prev = await get(`https://raw.githubusercontent.com/${repo}/quotes/quotes.json?t=${Date.now()}`); } catch (e) { log('no previous quotes.json:', e.message); }
 const out = { updated: new Date().toISOString(), tw: { ...(prev.tw || {}) }, us: { ...(prev.us || {}) }, fx: { ...(prev.fx || {}) } };
 const fresh = { tw: new Set(), us: new Set() };
-// Daily open/close per Taiwan symbol, so the app can work out how many whole shares a
-// 定期定額 order bought that day: hist.tw[sym]['YYYY-MM-DD'] = [open, close].
-const firstHist = !prev.histDay;
+// Daily prices per Taiwan symbol, so the app can work out how many whole shares a 定期定額
+// order bought: hist.tw[sym]['YYYY-MM-DD'] = [open, close, average] (average = turnover / volume).
+const HIST_V = 2;
+const firstHist = !prev.histDay || prev.histV !== HIST_V;
 const hist = { tw: JSON.parse(JSON.stringify((prev.hist || {}).tw || {})) };
-const setHist = (sym, day, i, v) => { if (!(v > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return; const h = hist.tw[sym] ||= {}; const r = h[day] ||= [null, null]; r[i] = v; };
+const setHist = (sym, day, i, v) => { if (!(v > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return; const h = hist.tw[sym] ||= {}; const r = h[day] ||= [null, null, null]; r[i] = v; };
 const taipei = new Date(Date.now() + 8 * 3600e3), tpDay = taipei.toISOString().slice(0, 10), tpHour = taipei.getUTCHours() + taipei.getUTCMinutes() / 60;
 const otc = new Set();
 
@@ -78,12 +79,14 @@ if (firstHist || (prev.histDay !== tpDay && tpHour >= 14)) {
     try {
       const j = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=${mo}&stockNo=${sym}&response=json`);
       if (j.stat !== 'OK') continue;
-      const f = j.fields || [], io = f.indexOf('開盤價'), ic = f.indexOf('收盤價');
+      const f = j.fields || [], io = f.indexOf('開盤價'), ic = f.indexOf('收盤價'), iv = f.indexOf('成交股數'), ia = f.indexOf('成交金額');
       for (const r of j.data || []) {
         const [ry, rm, rd] = String(r[0]).split('/').map(Number);
         if (!(ry > 0)) continue;
         const day = `${ry + 1911}-${String(rm).padStart(2, '0')}-${String(rd).padStart(2, '0')}`;
         setHist(sym, day, 0, num(r[io])); setHist(sym, day, 1, num(r[ic]));
+        const vol = num(r[iv]), amt = num(r[ia]);
+        if (vol > 0 && amt > 0) setHist(sym, day, 2, Math.round(amt / vol * 1000) / 1000);
       }
       ok++;
     } catch (e) { log(`TWSE history ${sym} failed:`, e.message); }
@@ -91,7 +94,8 @@ if (firstHist || (prev.histDay !== tpDay && tpHour >= 14)) {
   }
   // before 14:00 Taipei only the previous trading days are final, so fetch again after today's close
   if (ok) out.histDay = tpHour >= 14 ? tpDay : new Date(Date.parse(tpDay) - 864e5).toISOString().slice(0, 10);
-} else if (prev.histDay) out.histDay = prev.histDay;
+  if (ok) out.histV = HIST_V;
+} else if (prev.histDay) { out.histDay = prev.histDay; out.histV = prev.histV; }
 const keepFrom = new Date(Date.now() - 100 * 864e5).toISOString().slice(0, 10);
 for (const h of Object.values(hist.tw)) for (const day of Object.keys(h)) if (day < keepFrom) delete h[day];
 out.hist = hist;
