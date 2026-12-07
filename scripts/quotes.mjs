@@ -26,7 +26,7 @@ const out = { updated: new Date().toISOString(), tw: { ...(prev.tw || {}) }, us:
 const fresh = { tw: new Set(), us: new Set() };
 // Daily open/close per Taiwan symbol, so the app can work out how many whole shares a
 // 定期定額 order bought that day: hist.tw[sym]['YYYY-MM-DD'] = [open, close].
-const firstHist = !Object.keys((prev.hist || {}).tw || {}).length;
+const firstHist = !prev.histDay;
 const hist = { tw: JSON.parse(JSON.stringify((prev.hist || {}).tw || {})) };
 const setHist = (sym, day, i, v) => { if (!(v > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return; const h = hist.tw[sym] ||= {}; const r = h[day] ||= [null, null]; r[i] = v; };
 const taipei = new Date(Date.now() + 8 * 3600e3), tpDay = taipei.toISOString().slice(0, 10), tpHour = taipei.getUTCHours() + taipei.getUTCMinutes() / 60;
@@ -68,7 +68,7 @@ if (twMiss.length) {
 }
 
 /* ---- Taiwan daily open/close: once a day after the close, from the official monthly table ---- */
-if (prev.histDay !== tpDay && tpHour >= 14) {
+if (firstHist || (prev.histDay !== tpDay && tpHour >= 14)) {
   const ym = (y, m) => `${y}${String(m).padStart(2, '0')}01`;
   const y = taipei.getUTCFullYear(), m = taipei.getUTCMonth() + 1;
   const months = [ym(y, m)];
@@ -89,7 +89,8 @@ if (prev.histDay !== tpDay && tpHour >= 14) {
     } catch (e) { log(`TWSE history ${sym} failed:`, e.message); }
     await new Promise(r => setTimeout(r, 2500)); // the exchange blocks rapid repeat requests
   }
-  if (ok) out.histDay = tpDay;
+  // before 14:00 Taipei only the previous trading days are final, so fetch again after today's close
+  if (ok) out.histDay = tpHour >= 14 ? tpDay : new Date(Date.parse(tpDay) - 864e5).toISOString().slice(0, 10);
 } else if (prev.histDay) out.histDay = prev.histDay;
 const keepFrom = new Date(Date.now() - 100 * 864e5).toISOString().slice(0, 10);
 for (const h of Object.values(hist.tw)) for (const day of Object.keys(h)) if (day < keepFrom) delete h[day];
