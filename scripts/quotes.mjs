@@ -24,6 +24,13 @@ let prev = {};
 if (repo) try { prev = await get(`https://raw.githubusercontent.com/${repo}/quotes/quotes.json?t=${Date.now()}`); } catch (e) { log('no previous quotes.json:', e.message); }
 const out = { updated: new Date().toISOString(), tw: { ...(prev.tw || {}) }, us: { ...(prev.us || {}) }, fx: { ...(prev.fx || {}) } };
 const fresh = { tw: new Set(), us: new Set() };
+// Daily open/close per Taiwan symbol, so the app can work out how many whole shares a
+// 定期定額 order bought that day: hist.tw[sym]['YYYY-MM-DD'] = [open, close].
+const firstHist = !Object.keys((prev.hist || {}).tw || {}).length;
+const hist = { tw: JSON.parse(JSON.stringify((prev.hist || {}).tw || {})) };
+const setHist = (sym, day, i, v) => { if (!(v > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return; const h = hist.tw[sym] ||= {}; const r = h[day] ||= [null, null]; r[i] = v; };
+const taipei = new Date(Date.now() + 8 * 3600e3), tpDay = taipei.toISOString().slice(0, 10), tpHour = taipei.getUTCHours() + taipei.getUTCMinutes() / 60;
+const otc = new Set();
 
 /* ---- Taiwan: TWSE realtime (listed + OTC), then the official daily closes ---- */
 try {
@@ -37,6 +44,9 @@ try {
       const d = String(m.d || ''), tm = String(m.t || '');
       const t = /^\d{8}$/.test(d) && /^\d{2}:\d{2}/.test(tm) ? Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T${tm.slice(0, 8)}+08:00`) : (+m.tlong || Date.now());
       if (m.c && p > 0) { out.tw[m.c] = { p, prev: y > 0 ? y : null, t, name: m.n || '', src: '證交所' }; fresh.tw.add(m.c); }
+      if (m.c && m.ex === 'otc') otc.add(m.c);
+      const day = /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : '';
+      if (m.c && day) { setHist(m.c, day, 0, num(m.o)); if (tm >= '13:30') setHist(m.c, day, 1, num(m.z)); }
     }
   }
 } catch (e) { log('TWSE realtime failed:', e.message); }
@@ -56,6 +66,34 @@ if (twMiss.length) {
       if (p > 0) { out.tw[code] = { p, prev: Number.isFinite(ch) ? +(p - ch).toFixed(4) : null, t: Date.now(), close: true, name: r.CompanyName || '', src: '櫃買中心收盤' }; fresh.tw.add(code); } }
   } catch (e) { log('TPEx daily failed:', e.message); }
 }
+
+/* ---- Taiwan daily open/close: once a day after the close, from the official monthly table ---- */
+if (prev.histDay !== tpDay && tpHour >= 14) {
+  const ym = (y, m) => `${y}${String(m).padStart(2, '0')}01`;
+  const y = taipei.getUTCFullYear(), m = taipei.getUTCMonth() + 1;
+  const months = [ym(y, m)];
+  if (taipei.getUTCDate() <= 7 || firstHist) months.push(m === 1 ? ym(y - 1, 12) : ym(y, m - 1));
+  let ok = 0;
+  for (const sym of list.tw.filter(s => !otc.has(s))) for (const mo of months) {
+    try {
+      const j = await get(`https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=${mo}&stockNo=${sym}&response=json`);
+      if (j.stat !== 'OK') continue;
+      const f = j.fields || [], io = f.indexOf('開盤價'), ic = f.indexOf('收盤價');
+      for (const r of j.data || []) {
+        const [ry, rm, rd] = String(r[0]).split('/').map(Number);
+        if (!(ry > 0)) continue;
+        const day = `${ry + 1911}-${String(rm).padStart(2, '0')}-${String(rd).padStart(2, '0')}`;
+        setHist(sym, day, 0, num(r[io])); setHist(sym, day, 1, num(r[ic]));
+      }
+      ok++;
+    } catch (e) { log(`TWSE history ${sym} failed:`, e.message); }
+    await new Promise(r => setTimeout(r, 2500)); // the exchange blocks rapid repeat requests
+  }
+  if (ok) out.histDay = tpDay;
+} else if (prev.histDay) out.histDay = prev.histDay;
+const keepFrom = new Date(Date.now() - 100 * 864e5).toISOString().slice(0, 10);
+for (const h of Object.values(hist.tw)) for (const day of Object.keys(h)) if (day < keepFrom) delete h[day];
+out.hist = hist;
 
 /* ---- US: several public quote endpoints, first one that answers wins ---- */
 const US_SOURCES = [

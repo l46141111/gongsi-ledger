@@ -198,6 +198,9 @@ main{padding:4px 14px calc(120px + var(--safe-b));max-width:760px;margin:0 auto}
 .txn .sub span+span{flex:none;max-width:50%}
 .txn .sub .sc{display:inline-flex;align-items:center;gap:4px;flex:none}
 .txn .sub .nt{flex:1 1 auto;max-width:none;min-width:0}
+.dca-box{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:10px 12px;margin:4px 0 12px}
+.fgrid3{display:grid;grid-template-columns:1fr 1.2fr .8fr;gap:8px}
+.fgrid3 .field{margin:0}
 .txn .acc{font-size:12px;color:var(--ink-2);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scope-mini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink-2)}
 .scope-mini .dot{width:7px;height:7px}
@@ -567,6 +570,11 @@ function migrate(s) {
     }
     s.v = 2;
   }
+  // 舊版自動記的定期定額：記下原本預計扣多少，之後改設定也還能估算整股
+  const recs = new Map((s.recurring || []).map(r => [r.id, r]));
+  for (const t of s.txns || []) if (t.hold && t.dcaPlan == null && !t.dcaEst) {
+    const r = recs.get(t.rec); if (r && r.dca && Math.abs(r.amount - t.amount) < 0.001) t.dcaPlan = t.amount;
+  }
   return s;
 }
 
@@ -745,12 +753,12 @@ function runRecurring() {
     while (r.next <= today && guard++ < 400) {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
-      if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount); } }
+      if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount); } }
       S.txns.push(t);
       n++; r.next = nextDate(r.next, r.freq, r.day);
     }
   }
-  if (n) { save(); setTimeout(() => toast(`已自動記入 ${n} 筆固定收支`), 300); }
+  if (n) { settleDCA(); save(); setTimeout(() => toast(`已自動記入 ${n} 筆固定收支`), 300); }
   return n;
 }
 
@@ -1478,7 +1486,7 @@ function txnRow(t, o = {}) {
       h('div', { class: 'sub' },
         o.showDate ? h('span', { text: t.date.slice(5).replace('-', '/') }) : null,
         scopeLbl ? h('span', { class: 'sc' }, h('span', { class: 'dot ' + scope }), scopeLbl) : null,
-        t.note ? h('span', { class: 'nt', text: t.note }) : null)),
+        t.note || t.hold ? h('span', { class: 'nt', text: [t.note, dcaLabel(t)].filter(Boolean).join(' ') }) : null)),
     h('span', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', minWidth: 0 } },
       h('span', { class: 'amt ' + (t.type === 'income' ? 'inc' : t.type === 'expense' ? (t.amount < 0 ? 'inc' : 'exp') : ''), text: amtTxt }),
       h('span', { class: 'acc', text: accTxt })));
@@ -1620,6 +1628,37 @@ function openEditor(t0, preset = {}) {
   }
   fixDefaults();
   const root = h('div', { class: 'editor' });
+  // 定期定額的扣款：可依證券 App 的成交回報改成實際買到的股數
+  const hold = t0 && t0.hold ? S.holdings.find(x => x.id === t0.hold) : null;
+  let dcaManual = null;
+  const dcaBox = hold && dcaWhole(hold) ? (() => {
+    const e = t0.dcaEst || {}, planned = dcaPlanned(t0);
+    const ref = dcaDayPrice(hold, t0.date), day = e.day || (ref && ref.day) || null;
+    const oc = day ? ((S.quotes.HIST || {})[hold.sym] || {})[day] : null;
+    const sh = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: e.shares || '', placeholder: '例如 16', 'aria-label': '成交股數' });
+    const px = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: e.px || (ref ? ref.px : '') || '', placeholder: '例如 94.1', 'aria-label': '成交價' });
+    const fee = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: e.fee != null ? e.fee : dcaFee(hold), 'aria-label': '手續費' });
+    const md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+    const status = e.shares ? (e.est ? `用 ${md(e.day)} ${e.mode === 'close' ? '收盤價' : '開盤價'} ${pxTxt(e.px)} 估的，跟成交回報不同就改下面。` : '已照成交回報修正。')
+      : '還沒抓到當天股價，先記扣款金額；股價出來後會自動估算。';
+    const msg = h('div', { class: 'small', style: { marginTop: '6px' } });
+    const recalc = () => {
+      const n = Math.floor(+sh.value), p = +px.value, f = Math.max(0, +fee.value || 0);
+      if (!(n >= 1 && p > 0)) { msg.textContent = ''; dcaManual = null; return; }
+      const amt = Math.floor(n * p + 1e-6) + f;
+      dcaManual = { shares: n, px: p, fee: f }; expr = String(amt); updateAmount();
+      msg.textContent = `${n} 股 × ${pxTxt(p)} + 手續費 ${f} = ${money(amt)}` + (planned && planned > amt ? `，退回 ${money(planned - amt)}` : '');
+    };
+    [sh, px, fee].forEach(x => x.addEventListener('input', recalc));
+    return h('div', { class: 'dca-box' },
+      h('div', { class: 'lbl', style: { marginTop: 0 }, text: `${hold.sym} 定期定額買到幾股` }),
+      h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: status + (oc ? ` 當天開盤 ${pxTxt(oc[0])}、收盤 ${pxTxt(oc[1])}。` : '') }),
+      h('div', { class: 'fgrid3' },
+        h('label', { class: 'field' }, h('span', { text: '股數' }), sh),
+        h('label', { class: 'field' }, h('span', { text: '成交價' }), px),
+        h('label', { class: 'field' }, h('span', { text: '手續費' }), fee)),
+      msg);
+  })() : null;
   const amountVal = h('div', { class: 'val' }), amountExpr = h('div', { class: 'expr' });
   const updateAmount = () => {
     const v = evalExpr(expr);
@@ -1718,6 +1757,7 @@ function openEditor(t0, preset = {}) {
       scroll.append(h('div', { class: 'tr-row' }, sel('從（轉出）', st.acc, 'acc'), h('span', { class: 'tr-arrow', 'aria-hidden': 'true', text: '→' }), sel('到（轉入）', st.to, 'to')));
       scroll.append(h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: '存現金、繳卡費、買股票、帳戶互轉都記轉帳，不會算進收入或支出。' }));
     }
+    if (dcaBox) scroll.append(dcaBox);
     scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
     if (isNew) scroll.append(h('label', { class: 'field' }, h('span', { text: '重複（固定收支，到期自動記）' }),
       h('select', { onchange: e => { st.rep = e.target.value; } }, Object.entries(FREQ).map(([k, v]) => h('option', { value: k, selected: st.rep === k ? true : null, text: v })))));
@@ -1754,6 +1794,15 @@ function openEditor(t0, preset = {}) {
     const t = { id: t0 ? t0.id : uid(), type: st.type, amount: refund && st.type === 'expense' ? -amt : amt, acc: st.acc, to: st.type === 'transfer' ? st.to : null, cat: st.type === 'transfer' ? null : st.cat, note: (st.note || '').trim(), date: st.date || todayStr(), created: t0 ? t0.created : Date.now(), batch: t0 ? t0.batch || null : null, rec: t0 ? t0.rec || null : null };
     if (photos.length) t.photos = photos.slice();
     if (st.type !== 'transfer' && st.scope === 'biz' && st.line) { t.line = st.line; S.settings.lastLine = st.line; }
+    if (t0 && t0.hold && t.type === 'expense') {   // 保留定期定額的連結（不然庫存會少算）
+      t.hold = t0.hold;
+      for (const k of ['dcaPlan', 'sh', 'dcaEst']) if (t0[k] != null) t[k] = t0[k];
+      const m = dcaManual;
+      if (m && Math.abs(t.amount - (Math.floor(m.shares * m.px + 1e-6) + m.fee)) < 0.001) {
+        t.sh = m.shares;
+        t.dcaEst = { planned: dcaPlanned(t0) || t0.amount, day: (t0.dcaEst && t0.dcaEst.day) || t.date, px: m.px, fee: m.fee, shares: m.shares, est: false };
+      } else if (t.amount !== t0.amount) t.dcaEst = Object.assign({ planned: dcaPlanned(t0) || t0.amount }, t0.dcaEst || {}, { est: false });
+    }
     if (t0) { const i = S.txns.findIndex(x => x.id === t0.id); if (i >= 0) S.txns[i] = t; } else S.txns.push(t);
     S.settings.last[lastKey()] = st.acc; if (st.type !== 'transfer') S.settings.lastScope = st.scope;
     if (isNew && st.rep !== 'none') {
@@ -2545,6 +2594,59 @@ function priceTWD(hd) {
   const fx = S.quotes.FX_USDTWD; return fx && fx.p > 0 ? q.p * fx.p : null;
 }
 function estShares(hd, amount) { const px = priceTWD(hd); return px ? amount / px : null; }
+/* 台股定期定額只買整股：扣款金額買得起幾股就買幾股，零頭退回。
+   證券商實際成交價不公開，這裡用證交所當天的開盤價（或收盤價）估算，使用者可依成交回報改成實際數字。 */
+const DCA_FEE = 1;
+const dcaWhole = hd => !!hd && hd.mkt !== 'us' && !(hd.dca && hd.dca.whole === false);
+const dcaFee = hd => hd && hd.dca && hd.dca.fee != null && +hd.dca.fee >= 0 ? +hd.dca.fee : DCA_FEE;
+const dcaPxMode = hd => hd && hd.dca && hd.dca.px === 'close' ? 'close' : 'open';
+const pxTxt = v => (+v).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function dcaDayPrice(hd, date) {
+  const hs = (S.quotes.HIST || {})[hd.sym]; if (!hs) return null;
+  const end = addDays(date, 6), day = Object.keys(hs).filter(d => d >= date && d <= end).sort()[0];
+  if (!day) return null;
+  const [o, c] = hs[day], px = dcaPxMode(hd) === 'close' ? c : (o || null);
+  return px > 0 ? { day, px, o, c } : null;
+}
+function dcaCalc(planned, px, fee) {
+  const shares = Math.floor((planned - fee) / px + 1e-9);
+  if (!(shares >= 1)) return null;
+  const cost = Math.floor(shares * px + 1e-6);
+  return { shares, cost, amount: cost + fee };
+}
+function dcaPlanned(t) {
+  if (t.dcaEst && t.dcaEst.planned > 0) return t.dcaEst.planned;
+  if (t.dcaPlan > 0) return t.dcaPlan;
+  const r = t.rec ? S.recurring.find(x => x.id === t.rec) : null;   // 舊版自動記的扣款
+  return r && r.dca && Math.abs(r.amount - t.amount) < 0.001 ? t.amount : null;
+}
+function settleDCA() {
+  let n = 0;
+  for (const t of S.txns) {
+    if (!t.hold || t.type !== 'expense' || (t.dcaEst && !t.dcaEst.est)) continue;
+    const hd = S.holdings.find(x => x.id === t.hold); if (!hd) continue;
+    const planned = dcaPlanned(t); if (!planned) continue;
+    if (!dcaWhole(hd)) {   // 改回「不只買整股」：還原成扣款金額
+      if (t.dcaEst) { t.amount = planned; t.sh = estShares(hd, planned); delete t.dcaEst; n++; }
+      continue;
+    }
+    const got = dcaDayPrice(hd, t.date); if (!got) continue;
+    const fee = dcaFee(hd), c = dcaCalc(planned, got.px, fee); if (!c) continue;
+    const e = t.dcaEst;
+    if (e && e.day === got.day && e.px === got.px && e.fee === fee && e.shares === c.shares && t.amount === c.amount) continue;
+    t.amount = c.amount; t.sh = c.shares;
+    t.dcaEst = { planned, day: got.day, px: got.px, fee, shares: c.shares, mode: dcaPxMode(hd), est: true };
+    n++;
+  }
+  return n;
+}
+function dcaLabel(t) {
+  if (!t.hold) return '';
+  const e = t.dcaEst;
+  if (e && e.shares) return `${e.shares} 股${e.est ? '（估）' : ''}`;
+  const hd = S.holdings.find(x => x.id === t.hold);
+  return dcaWhole(hd) && dcaPlanned(t) && t.date >= addDays(todayStr(), -14) ? '待股價' : '';
+}
 function holdingStats(hd) {
   const b = hd.base || { date: '0000-00-00', shares: 0, cost: 0 };
   const px = priceTWD(hd), q = S.quotes[qKey(hd)] || null;
@@ -2580,7 +2682,9 @@ const QUOTES = {
     for (const x of tw) { const q = (j.tw || {})[x]; if (q && q.p > 0) out['TW:' + x] = { p: q.p, prev: q.prev || null, t: q.t, when: when(q), src: q.src || '證交所', name: q.name || '' }; }
     for (const x of us) { const q = (j.us || {})[x]; if (q && q.p > 0) out['US:' + x] = { p: q.p, prev: q.prev || null, t: q.t, when: when(q), src: q.src || '' }; }
     const fx = (j.fx || {}).USDTWD; if (fx && fx.p > 0) out.FX_USDTWD = { p: fx.p, t: fx.t, src: fx.src || '' };
-    return out;
+    const ht = (j.hist || {}).tw || {}, hist = {};
+    for (const x of tw) if (ht[x] && typeof ht[x] === 'object') hist[x] = ht[x];
+    return { quotes: out, hist };
   },
   async twLive(syms) {
     const ch = syms.flatMap(x => [`tse_${x}.tw`, `otc_${x}.tw`]).join('|');
@@ -2637,10 +2741,11 @@ async function refreshQuotes(manual) {
   const tw = [...new Set(S.holdings.filter(x => x.mkt !== 'us').map(x => x.sym))];
   const us = [...new Set(S.holdings.filter(x => x.mkt === 'us').map(x => x.sym))];
   const got = {}, fail = [], at = Date.now();
+  let hist = null, settled = 0;
   const put = (pre, o) => { for (const [k, v] of Object.entries(o)) got[pre + k] = Object.assign(v, { at }); };
   try {
     // 1) the prices file the repo's GitHub Action keeps updated (works around the exchanges' missing CORS)
-    try { put('', await QUOTES.feed(tw, us)); } catch (e) { /* fall back to direct sources */ }
+    try { const f = await QUOTES.feed(tw, us); put('', f.quotes || {}); hist = f.hist || null; } catch (e) { /* fall back to direct sources */ }
     // 2) direct sources from the phone for anything still missing
     const twMiss = tw.filter(x => !got['TW:' + x]);
     if (twMiss.length) {
@@ -2659,11 +2764,21 @@ async function refreshQuotes(manual) {
     for (const x of tw) if (!got['TW:' + x]) fail.push(x);
     for (const x of us) if (!got['US:' + x]) fail.push(x);
     Object.assign(S.quotes, got);
+    if (hist) {
+      const H = S.quotes.HIST = S.quotes.HIST || {}, keep = addDays(todayStr(), -120);
+      for (const [x, days] of Object.entries(hist)) {
+        const m = H[x] = Object.assign(H[x] || {}, days);
+        for (const d of Object.keys(m)) if (d < keep || !Array.isArray(m[d])) delete m[d];
+      }
+    }
+    settled = settleDCA();
     for (const hd of S.holdings) { const q = got[qKey(hd)]; if (q && q.name && !hd.name) hd.name = q.name; }
     S.settings.quoteAt = Date.now(); S.settings.quoteFail = fail;
     U.quoting = false; save();
-    if ((U.tab === 'wallet' && !U.page) || U.page === 'stocks') render({ keep: true });
-    if (manual) toast(fail.length ? `${fail.join('、')} 抓不到，先顯示上次的價格` : '股價已更新');
+    if (settled || (U.tab === 'wallet' && !U.page) || U.page === 'stocks') render({ keep: true });
+    const st = settled ? `，${settled} 筆定期定額已依當天股價估算股數` : '';
+    if (manual) toast(fail.length ? `${fail.join('、')} 抓不到，先顯示上次的價格` : '股價已更新' + st);
+    else if (settled) toast(`${settled} 筆定期定額已依當天股價估算股數`);
   }
 }
 function stocksCard() {
@@ -2696,7 +2811,7 @@ function stocksCard() {
   if (info.length) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: info.join('；') }));
   const fail = S.settings.quoteFail || [];
   if (fail.length && !U.quoting) card.append(h('div', { class: 'small alert', style: { marginTop: '4px' }, text: `${fail.join('、')} 這次抓不到${qs.length ? '，顯示的是上次的價格' : ''}` }));
-  if (all.some(([, x]) => x.buys)) card.append(h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '定期定額買到的股數是用扣款當時的股價估的，偶爾到「設定」依證券 App 校正。' }));
+  if (all.some(([, x]) => x.buys)) card.append(h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '台股定期定額依扣款日當天的股價估算買到的整股，零頭退回不算支出；跟成交回報不同時，點那筆記錄改成實際股數。' }));
   const up = S.recurring.filter(r => r.dca && r.active && r.next).sort((a, b) => a.next.localeCompare(b.next));
   if (up.length) {
     const d = up[0].next, same = up.filter(r => r.next === d);
@@ -2706,7 +2821,7 @@ function stocksCard() {
 }
 function viewStocks() {
   const wrap = h('div', { class: 'stack' });
-  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '把定期定額的股票或 ETF 加進來，扣款日打開 App 會自動記一筆支出，並用當時的股價估算買到幾股。偶爾打開證券 App 看庫存，把股數和成本改成實際的數字。' })));
+  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '把定期定額的股票或 ETF 加進來，扣款日打開 App 會自動記一筆支出。台股只買整股：等證交所有當天股價，就估算買到幾股、把零頭從支出扣掉。偶爾打開證券 App 看庫存，把股數和成本改成實際的數字。' })));
   if (S.holdings.length) wrap.append(h('div', { class: 'list' }, S.holdings.map(hd => {
     const x = holdingStats(hd);
     return h('button', { class: 'li', onclick: () => editHolding(hd) },
@@ -2730,10 +2845,20 @@ function editHolding(hd0) {
   if (!hd.dca) hd.dca = { days: [], amount: 0, on: true };
   const sym = h('input', { value: hd.sym, placeholder: '例如 0050、VOO', autocapitalize: 'characters', autocomplete: 'off' });
   const name = h('input', { value: hd.name || '', placeholder: '選填，抓到股價會自動帶入' });
-  let mkt = hd.mkt || 'tw';
+  let mkt = hd.mkt || 'tw', twOpts = null;
   const mktSeg = h('div', { class: 'ed-top' });
-  const drawMkt = () => mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide'));
+  const drawMkt = () => { mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide')); if (twOpts) twOpts.hidden = mkt === 'us'; };
   drawMkt();
+  const whole = h('input', { type: 'checkbox', checked: hd.dca.whole !== false });
+  let pxMode = hd.dca.px === 'close' ? 'close' : 'open';
+  const pxSeg = h('div');
+  const drawPx = () => pxSeg.replaceChildren(seg([['open', '開盤價'], ['close', '收盤價']], pxMode, v => { pxMode = v; drawPx(); }, 'wide'));
+  drawPx();
+  const feeIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: hd.dca.fee != null ? hd.dca.fee : DCA_FEE });
+  twOpts = h('div', { hidden: mkt === 'us' ? true : null },
+    h('label', { class: 'li', style: { padding: '8px 0' } }, whole, h('span', { class: 'grow' }, h('div', { text: '只買整股，零頭退回' }), h('div', { class: 'small muted', text: '扣 1,600、一股 94 元就買 16 股，記實際花掉的錢' }))),
+    h('div', { class: 'fgrid' }, h('div', { class: 'field' }, h('span', { text: '用當天哪個價格估' }), pxSeg), h('label', { class: 'field' }, h('span', { text: '每筆手續費（元）' }), feeIn)),
+    h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '證券商實際的成交價不公開，App 用證交所當天的股價估算。第一次扣款後對一下證券 App 的成交回報，股數對不上就換另一個價格，或直接點那筆記錄改成實際數字。' }));
   const x0 = holdingStats(hd0 || hd);
   const shares = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: hd.base ? hd.base.shares : '', placeholder: hd.base && x0.buys ? `App 估算現在約 ${Math.round(x0.shares * 1000) / 1000}` : '例如 120' });
   const cost = h('input', { type: 'number', inputmode: 'decimal', value: hd.base ? hd.base.cost : '', placeholder: '台幣，含手續費' });
@@ -2756,6 +2881,7 @@ function editHolding(hd0) {
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '每月扣款日' }), days), h('label', { class: 'field' }, h('span', { text: '每次扣多少' }), amt)),
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '從哪個帳戶扣' }), pay), h('label', { class: 'field' }, h('span', { text: '記成哪個類別' }), cat)),
     h('label', { class: 'li', style: { padding: '8px 0' } }, on, h('span', { class: 'grow', text: '扣款日自動記一筆支出' })),
+    twOpts,
     h('div', { class: 'row-btns', style: { marginTop: '10px' } },
       h('button', { class: 'btn primary', onclick: () => {
         const sy = sym.value.trim().toUpperCase().replace(/\.(TW|TWO|US)$/i, '');
@@ -2766,14 +2892,14 @@ function editHolding(hd0) {
         const changedSym = sy !== hd.sym || mkt !== hd.mkt;
         hd.sym = sy; hd.mkt = mkt; hd.name = name.value.trim(); hd.pay = pay.value;
         hd.cat = cat.value || ensureCat('per', 'expense', 'ETF', '📈');
-        hd.dca = { days: dl, amount: dl.length ? a : 0, on: on.checked };
+        hd.dca = { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: whole.checked, px: pxMode, fee: feeIn.value.trim() === '' ? DCA_FEE : Math.max(0, +feeIn.value) };
         const shv = shares.value.trim(), cv = cost.value.trim();
         const prevB = hd0 && hd0.base ? hd0.base : null;
         if (shv === '' && cv === '') hd.base = null;
         else if (!prevB || +shv !== +prevB.shares || +cv !== +prevB.cost || bdate.value !== todayStr()) hd.base = { date: bdate.value || todayStr(), shares: +shv || 0, cost: +cv || 0 };
         if (isNew) S.holdings.push(hd); else Object.assign(hd0, hd);
         const target = isNew ? hd : hd0;
-        applyDCA(target); runRecurring(); save(); closeSheet(); render({ keep: true }); toast('已儲存');
+        applyDCA(target); runRecurring(); settleDCA(); save(); closeSheet(); render({ keep: true }); toast('已儲存');
         if (changedSym) { S.settings.quoteAt = 0; refreshQuotes(false); }
       }, text: '儲存' }),
       !isNew ? h('button', { class: 'btn danger', onclick: () => {
@@ -3456,6 +3582,7 @@ async function boot() {
   const f0 = fiscalOf(todayStr()); U.period.y = f0.y; U.period.m = f0.m; U.year = f0.y;
   runRecurring();
   runAnnual();
+  if (settleDCA()) save();
   render();
   if (S.settings.lock) showLock();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -3467,7 +3594,7 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring };
+window.__gongsi = { get S() { return S; }, U, render, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate };
 boot();
 })();
 </script>
