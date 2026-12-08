@@ -492,7 +492,7 @@ tr.cur td:first-child{font-weight:700}
 /* ============ helpers ============ */
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
-const APP_VERSION = '2.10.1';   // 跟 sw.js 的 VERSION 一起改
+const APP_VERSION = '2.10.2';   // 跟 sw.js 的 VERSION 一起改
 /* 自己畫的類別圖示（賣貨管道）；沒有的類別照舊用 emoji */
 const CG_F = 'var(--cg-fill, rgba(37,125,224,.16))';
 const CAT_ICONS = {
@@ -702,13 +702,23 @@ function openDB() {
   });
   return dbp;
 }
-async function idbGet(k) {
-  const db = await openDB();
-  return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+/* iOS 有時會在 App 進背景後切斷 IndexedDB 連線：失敗、中斷或卡住都當成失敗，重新連線再試一次 */
+function idbOnce(fn, ms = 6000) {
+  return openDB().then(db => new Promise((res, rej) => {
+    const tm = setTimeout(() => rej(new Error('IndexedDB 沒有回應')), ms);
+    try { fn(db, v => { clearTimeout(tm); res(v); }, e => { clearTimeout(tm); rej(e || new Error('IndexedDB 失敗')); }); }
+    catch (e) { clearTimeout(tm); rej(e); }
+  }));
 }
-async function idbSet(k, v) {
-  const db = await openDB();
-  return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
+async function idbRetry(fn) {
+  try { return await idbOnce(fn); }
+  catch (e) { try { (await dbp).close(); } catch (_) {} dbp = null; return idbOnce(fn); }
+}
+function idbGet(k) {
+  return idbRetry((db, ok, bad) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); });
+}
+function idbSet(k, v) {
+  return idbRetry((db, ok, bad) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => ok(); tx.onerror = () => bad(tx.error); tx.onabort = () => bad(tx.error || new Error('寫入被中斷')); });
 }
 async function idbDel(k) {
   const db = await openDB();
@@ -741,14 +751,18 @@ function viewPhoto(id) {
   photoURL(id).then(u => { if (u) box.append(h('img', { src: u, alt: '憑證（點一下放大）', onclick: e => { e.stopPropagation(); box.classList.toggle('zoomed'); } })); });
   document.body.append(box);
 }
-let saveT = null, chain = Promise.resolve();
-function save() { clearTimeout(saveT); saveT = setTimeout(flush, 150); }
+let saveT = null, chain = Promise.resolve(), readOnly = false;
+function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); }
+/* 每次存檔都先同步寫一份到 localStorage（App 被滑掉也來得及），再寫 IndexedDB；打開時用比較新的那份 */
 function flush() {
   clearTimeout(saveT); saveT = null;
+  if (readOnly || !S) return chain;
+  S.savedAt = Date.now();
   const snap = JSON.stringify(S);
+  let mirrored = false;
+  try { localStorage.setItem('gongsi-state', snap); mirrored = true; } catch (_) { try { localStorage.removeItem('gongsi-state'); } catch (__) {} }
   chain = chain.then(() => idbSet('state', snap)).catch(e => {
-    try { localStorage.setItem('gongsi-state', snap); } catch (_) {}
-    console.error(e); toast('儲存失敗：' + (e && e.message || e));
+    console.error(e); if (!mirrored) toast('儲存失敗：' + (e && e.message || e) + '，請先匯出備份');
   });
   return chain;
 }
@@ -2806,8 +2820,10 @@ function editAccount(a) {
   const ownerSeg = h('div', { class: 'ed-top' });
   const drawOwner = () => ownerSeg.replaceChildren(seg([['per', '個人的', 'per'], ['biz', '工作室的', 'biz']], owner, v => { owner = v; drawOwner(); }, 'wide scope'));
   drawOwner();
-  const init = h('input', { type: 'number', inputmode: 'decimal', value: st.initial || 0 });
-  const actual = h('input', { type: 'number', inputmode: 'decimal', placeholder: isNew ? '' : String(r2(cur)) });
+  // 餘額一律填「現在的實際數字」：信用卡填存款＋卡費未繳（都正數），其他帳戶有正負切換，不用打負號
+  const balBox = h('div');
+  let bi = null;
+  const drawBal = () => { bi = balInput({ type: type.value }, cur); balBox.replaceChildren(bi.wrap); };
   const close = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: 31, value: st.closeDay || '', placeholder: '例如 25' });
   const excl = h('input', { type: 'checkbox', checked: st.exclude });
   const arch = h('input', { type: 'checkbox', checked: st.archived });
@@ -2824,14 +2840,20 @@ function editAccount(a) {
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '每月還款' }), vRepay), h('label', { class: 'field' }, h('span', { text: '每月利息' }), vInt)),
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '從哪個月開始' }), vStart), h('label', { class: 'field' }, h('span', { text: '共幾個月' }), vMonths)),
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '每月幾號' }), vDay), h('label', { class: 'field' }, h('span', { text: '還款和利息進到' }), vPay)));
-  const syncType = () => { closeField.hidden = type.value !== 'credit'; ventureField.hidden = type.value !== 'venture'; };
+  const creditNote = h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: '信用卡和同一家銀行的存款記在同一個帳戶：卡費直接從存款扣掉，不用另外記；有錢轉進來就按「轉入」。' });
+  let lastKind = null;
+  const syncType = () => {
+    const cr = type.value === 'credit';
+    closeField.hidden = !cr; creditNote.hidden = !cr; ventureField.hidden = type.value !== 'venture';
+    if (lastKind !== cr) { lastKind = cr; drawBal(); }
+  };
   type.addEventListener('change', syncType); syncType();
   body.append(
     h('label', { class: 'field' }, h('span', { text: '名稱' }), name),
     h('label', { class: 'field' }, h('span', { text: '類型' }), type),
     h('div', { class: 'field' }, h('span', { text: '這個帳戶是誰的錢（工作室的帳戶會用來算「還要轉多少進公司帳」）' }), ownerSeg),
-    h('label', { class: 'field' }, h('span', { text: '起始餘額（開始記帳那天的餘額；信用卡欠款填負數）' }), init),
-    !isNew ? h('label', { class: 'field' }, h('span', { text: `依目前實際餘額校正（App 算出來是 ${money(cur)}，填銀行或卡片上看到的數字）` }), actual) : null,
+    creditNote,
+    h('div', { class: 'field' }, h('span', { text: isNew ? '現在的餘額（看銀行 App、錢包）' : `現在實際的餘額（App 算出來是 ${money(cur)}；要改才填，空著不動）` }), balBox),
     closeField,
     ventureField,
     h('label', { class: 'li', style: { padding: '8px 0' } }, excl, h('span', { class: 'grow', text: '不計入淨資產' })),
@@ -2839,8 +2861,9 @@ function editAccount(a) {
     h('div', { class: 'row-btns', style: { marginTop: '10px' } },
       h('button', { class: 'btn primary', onclick: () => {
         const nm = name.value.trim(); if (!nm) return toast('請輸入名稱');
-        st.name = nm; st.type = type.value; st.initial = r2(init.value);
-        if (!isNew && actual.value !== '') st.initial = r2(st.initial + (+actual.value - cur));
+        st.name = nm; st.type = type.value;
+        const v = bi.value();
+        if (v != null) st.initial = r2((+st.initial || 0) + (v - cur));
         st.closeDay = type.value === 'credit' && close.value ? Math.max(1, Math.min(31, +close.value)) : null;
         st.payDay = type.value === 'credit' && payIn.value ? Math.max(1, Math.min(31, +payIn.value)) : null;
         st.exclude = excl.checked || (type.value === 'venture' && (isNew || a.type !== 'venture')); st.archived = arch.checked; st.owner = owner;
@@ -4108,10 +4131,20 @@ function undoImport(im) {
 $('#fab').addEventListener('click', () => openEditor(null));
 $('#fab').replaceChildren(icon('plus'), h('span', { text: '記一筆' }));
 async function boot() {
-  let raw = null;
-  try { raw = await idbGet('state'); } catch (e) { console.warn(e); }
-  if (!raw) { try { raw = localStorage.getItem('gongsi-state'); } catch (_) {} }
-  try { S = raw ? migrate(JSON.parse(raw)) : defaultState(); } catch (e) { console.error(e); S = defaultState(); toast('資料讀取失敗，已用空白資料開啟'); }
+  let fromIdb = null, idbFailed = false, fromLs = null;
+  try { fromIdb = await idbGet('state'); } catch (e) { console.warn(e); idbFailed = true; }
+  try { fromLs = localStorage.getItem('gongsi-state'); } catch (_) {}
+  const parse = r => { try { return r ? JSON.parse(r) : null; } catch (_) { return null; } };
+  const a = parse(fromIdb), b = parse(fromLs);
+  const pick = a && b ? ((b.savedAt || 0) > (a.savedAt || 0) ? b : a) : (a || b);
+  if (!pick && idbFailed) {
+    // 讀不到資料但不確定是不是空的：不要用空白資料蓋掉，先唯讀
+    readOnly = true; S = defaultState();
+    setTimeout(() => toast('資料讀取失敗，請把 App 滑掉再打開；在那之前記的不會存'), 400);
+  } else {
+    try { S = pick ? migrate(pick) : defaultState(); } catch (e) { console.error(e); readOnly = true; S = defaultState(); setTimeout(() => toast('資料讀取失敗，請把 App 滑掉再打開'), 400); }
+  }
+  if (!readOnly && pick && pick === b && a !== b) save();   // localStorage 的比較新：補寫回 IndexedDB
   reindex();
   const f0 = fiscalOf(todayStr()); U.period.y = f0.y; U.period.m = f0.m; U.year = f0.y;
   runRecurring();
