@@ -1,5 +1,5 @@
 /* 公私分明記帳 service worker: offline app shell. Bump VERSION on every release. */
-const VERSION = 'gongsi-v2.9.0';
+const VERSION = 'gongsi-v2.10.0';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './fonts/barlow-semi-condensed-latin-500-normal.woff2', './fonts/barlow-semi-condensed-latin-700-normal.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -9,7 +9,9 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.searchParams.has('nocache')) return;   // version check: always from the network, never cached
   if (req.mode === 'navigate') {
     // network first so updates arrive when online; cached shell when offline
     e.respondWith(fetch(req).then(res => {
