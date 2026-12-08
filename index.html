@@ -492,7 +492,7 @@ tr.cur td:first-child{font-weight:700}
 /* ============ helpers ============ */
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
-const APP_VERSION = '2.10.2';   // 跟 sw.js 的 VERSION 一起改
+const APP_VERSION = '2.10.3';   // 跟 sw.js 的 VERSION 一起改
 /* 自己畫的類別圖示（賣貨管道）；沒有的類別照舊用 emoji */
 const CG_F = 'var(--cg-fill, rgba(37,125,224,.16))';
 const CAT_ICONS = {
@@ -1567,15 +1567,46 @@ function creditCycle(a) {
   for (const x of S.txns) {
     if (x.date <= prevClose || x.date > end) continue;
     if (x.type === 'expense' && x.acc === a.id) spent += x.amount;
-    if (x.type === 'income' && x.acc === a.id) spent -= x.amount;
   }
   return { spent, end };
 }
+/* 卡費未繳：從上次填的「卡費未繳」往後推。之後記的刷卡加上去；有設結帳日和繳款日的話，繳款日那天把已出帳的扣掉（從同一個帳戶自動扣款） */
+function cardOwed(a, asOf) {
+  if (a.type !== 'credit' || !a.owe) return null;
+  const o = a.owe, td = asOf || todayStr();
+  const after = t => t.type === 'expense' && t.acc === a.id && (t.date > o.date || (t.date === o.date && (t.created || 0) > (o.ts || 0)));
+  const byDate = new Map();
+  for (const t of S.txns) if (after(t) && t.date <= td) byDate.set(t.date, (byDate.get(t.date) || 0) + t.amount);
+  let billed = 0, unbilled = o.amt;
+  const cd = a.closeDay, pd = a.payDay;
+  if (cd) {
+    const [y, m, d] = o.date.split('-').map(Number);
+    const prevClose = d > Math.min(cd, lastDay(y, m)) ? clampDate(y, m, cd) : clampDate(y, m - 1, cd);
+    let since = 0;
+    for (const t of S.txns) if (t.type === 'expense' && t.acc === a.id && t.date > prevClose && t.date <= o.date && !after(t)) since += t.amount;
+    unbilled = Math.min(o.amt, since); billed = o.amt - unbilled;
+  }
+  let nextPay = null;
+  unbilled += byDate.get(o.date) || 0;   // 填完之後才記的、同一天的刷卡
+  for (let d = addDays(o.date, 1); d <= td; d = addDays(d, 1)) {
+    unbilled += byDate.get(d) || 0;
+    const [y, m, dd] = d.split('-').map(Number);
+    if (cd && dd === Math.min(cd, lastDay(y, m))) { billed += unbilled; unbilled = 0; }
+    if (cd && pd && dd === Math.min(pd, lastDay(y, m))) billed = 0;
+  }
+  if (pd) nextPay = nextDue(pd);
+  return { owed: r2(billed + unbilled), billed: r2(billed), unbilled: r2(unbilled), since: o.date, nextPay };
+}
+const md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+function cardLine(a) {
+  const co = cardOwed(a), cyc = creditCycle(a);
+  if (!co) return a.type === 'credit' ? '點一下填卡費未繳' : null;
+  return `卡費未繳 ${money(co.owed)}` + (cyc ? `，${md(cyc.end)} 結帳` : '');
+}
 function accRow(a, bal) {
   const b = bal.get(a.id) || 0;
-  const cyc = creditCycle(a);
   const vst = a.type === 'venture' ? ventureStats(a) : null;
-  const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : cyc ? `本期刷了 ${money(cyc.spent)}，${+cyc.end.slice(5, 7)}/${+cyc.end.slice(8)} 結帳` : [a.owner === 'biz' ? '工作室帳戶' : '', S.holdings.some(x => x.pay === a.id) ? '定期定額扣款' : '', a.exclude ? '不計資產' : ''].filter(Boolean).join('，');
+  const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : a.type === 'credit' ? cardLine(a) : [a.owner === 'biz' ? '工作室帳戶' : '', S.holdings.some(x => x.pay === a.id) ? '定期定額扣款' : '', a.exclude ? '不計資產' : ''].filter(Boolean).join('，');
   return h('button', { class: 'acc-row', onclick: () => a.type === 'venture' ? goList({ acc: a.id }) : accountSheet(a) },
     h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
     h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), sub ? h('div', { class: 'small muted ellip', text: sub }) : null),
@@ -2343,11 +2374,14 @@ function forecast(days) {
   const bal = balances();
   for (const a of liveAccounts()) {
     if (a.type !== 'credit' || !a.payDay) continue;
-    const owe = -(bal.get(a.id) || 0);
-    if (owe > 0) push(nextDue(a.payDay), -owe, `${a.name} 卡費`, '💳');
+    const co = cardOwed(a);
+    if (!co) { const owe = -(bal.get(a.id) || 0); if (owe > 0) push(nextDue(a.payDay), -owe, `${a.name} 卡費`, '💳'); continue; }
+    const p1 = nextDue(a.payDay), cyc = creditCycle(a);
+    if (!cyc || cyc.end < p1) push(p1, -co.owed, `${a.name} 卡費`, '💳');
+    else { push(p1, -co.billed, `${a.name} 卡費`, '💳'); const [y, m] = p1.split('-').map(Number); push(clampDate(y, m + 1, a.payDay), -co.unbilled, `${a.name} 卡費`, '💳'); }
   }
   ev.sort((x, y) => x.date.localeCompare(y.date));
-  const start = liquidCash(bal);
+  const start = liquidCash(bal) + liveAccounts().reduce((sm, a) => { const co = cardOwed(a); return co ? sm + Math.max(0, (bal.get(a.id) || 0) + co.owed) : sm; }, 0);
   let run = start, low = start, lowDate = td;
   for (const e of ev) { run += e.amt; e.bal = run; if (run < low) { low = run; lowDate = e.date; } }
   const daily = []; let k = 0, cur = start;
@@ -2823,7 +2857,7 @@ function editAccount(a) {
   // 餘額一律填「現在的實際數字」：信用卡填存款＋卡費未繳（都正數），其他帳戶有正負切換，不用打負號
   const balBox = h('div');
   let bi = null;
-  const drawBal = () => { bi = balInput({ type: type.value }, cur); balBox.replaceChildren(bi.wrap); };
+  const drawBal = () => { bi = balInput(Object.assign({}, a || {}, { type: type.value }), cur); balBox.replaceChildren(bi.wrap); };
   const close = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: 31, value: st.closeDay || '', placeholder: '例如 25' });
   const excl = h('input', { type: 'checkbox', checked: st.exclude });
   const arch = h('input', { type: 'checkbox', checked: st.archived });
@@ -2863,7 +2897,7 @@ function editAccount(a) {
         const nm = name.value.trim(); if (!nm) return toast('請輸入名稱');
         st.name = nm; st.type = type.value;
         const v = bi.value();
-        if (v != null) st.initial = r2((+st.initial || 0) + (v - cur));
+        if (v != null) { st.initial = r2((+st.initial || 0) + (v - cur)); if (bi.keep) bi.keep(st); }
         st.closeDay = type.value === 'credit' && close.value ? Math.max(1, Math.min(31, +close.value)) : null;
         st.payDay = type.value === 'credit' && payIn.value ? Math.max(1, Math.min(31, +payIn.value)) : null;
         st.exclude = excl.checked || (type.value === 'venture' && (isNew || a.type !== 'venture')); st.archived = arch.checked; st.owner = owner;
@@ -2886,10 +2920,13 @@ function editAccount(a) {
 /* 點帳戶：直接改成現在的實際餘額。信用卡填「欠多少」（正數），iPhone 的數字鍵盤沒有負號 */
 function balInput(a, cur) {
   if (a.type === 'credit') {
-    const dep = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: '0', placeholder: '存款，沒有就空著' });
-    const owe = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: '0', placeholder: '信用卡還沒繳的' });
+    const co = a.id ? cardOwed(a) : null;
+    const dep = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: '0', placeholder: co ? `現在算出 ${r2(cur + co.owed)}` : '存款，沒有就空著' });
+    const owe = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: '0', placeholder: co ? `現在算出 ${r2(co.owed)}` : '信用卡還沒繳的' });
     const wrap = h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '帳戶存款' }), dep), h('label', { class: 'field' }, h('span', { text: '卡費未繳（含未出帳）' }), owe));
-    return { wrap, inp: owe, value: () => dep.value === '' && owe.value === '' ? null : Math.abs(+dep.value || 0) - Math.abs(+owe.value || 0) };
+    const empty = () => dep.value === '' && owe.value === '';
+    return { wrap, inp: owe, value: () => empty() ? null : Math.abs(+dep.value || 0) - Math.abs(+owe.value || 0),
+      keep: acc => { if (!empty()) acc.owe = { amt: r2(Math.abs(+owe.value || 0)), date: todayStr(), ts: Date.now() }; } };
   }
   const credit = false;
   let neg = !credit && cur < 0;
@@ -2901,17 +2938,18 @@ function balInput(a, cur) {
 function accountSheet(a) {
   const bal = balances(), cur = bal.get(a.id) || 0, credit = a.type === 'credit';
   const bi = balInput(a, cur);
-  const cyc = creditCycle(a);
+  const cyc = creditCycle(a), co = cardOwed(a);
   const apply = () => {
     const v = bi.value(); if (v == null) return toast(credit ? '請填存款或卡費' : '請填現在的餘額');
-    a.initial = r2((+a.initial || 0) + (v - cur)); save(); closeSheet(); render({ keep: true }); toast('已校正');
+    a.initial = r2((+a.initial || 0) + (v - cur)); if (bi.keep) bi.keep(a); save(); closeSheet(); render({ keep: true }); toast('已校正');
   };
   bi.inp.addEventListener('keydown', e => { if (e.key === 'Enter') apply(); });
   openSheet(a.name, h('div', {},
     h('div', { style: { textAlign: 'center', padding: '4px 0 10px' } },
       h('div', { class: 'muted small', text: 'App 算出來的餘額' + (credit ? '（存款減掉卡費）' : '') }),
       h('div', { class: 'big ' + (cur < 0 ? 'neg' : ''), text: money(cur) }),
-      cyc ? h('div', { class: 'small muted', text: `本期刷了 ${money(cyc.spent)}，${+cyc.end.slice(5, 7)}/${+cyc.end.slice(8)} 結帳` }) : null),
+      co ? h('div', { class: 'small muted', text: `存款 ${money(cur + co.owed)}，卡費未繳 ${money(co.owed)}` }) : null,
+      co ? h('div', { class: 'small muted', text: `${md(co.since)} 填的卡費＋之後記的刷卡` + (cyc ? `，${md(cyc.end)} 結帳` : '') + (co.nextPay && a.closeDay ? `，${md(co.nextPay)} 扣款` : '') }) : null),
     credit ? h('p', { class: 'note small', style: { margin: '0 0 6px' }, text: '看銀行 App 填這個帳戶的存款和信用卡還沒繳的金額（都填正數），App 會用存款減掉卡費。只有信用卡、沒有存款的話，存款空著。' })
       : h('label', { class: 'field' }, h('span', { text: '現在實際的餘額（看銀行 App 或錢包）' })),
     bi.wrap,
@@ -2929,7 +2967,7 @@ function calibrateAll() {
     rows.map(([a, bi]) => h('div', { class: 'field' }, h('span', { text: `${ACC_EMOJI[a.type]} ${a.name}（App 算出 ${money(bal.get(a.id) || 0)}）` }), bi.wrap)),
     h('button', { class: 'btn primary block', onclick: () => {
       const b2 = balances(); let n = 0;
-      for (const [a, bi] of rows) { const v = bi.value(); if (v != null) { a.initial = r2((+a.initial || 0) + (v - (b2.get(a.id) || 0))); n++; } }
+      for (const [a, bi] of rows) { const v = bi.value(); if (v != null) { a.initial = r2((+a.initial || 0) + (v - (b2.get(a.id) || 0))); if (bi.keep) bi.keep(a); n++; } }
       save(); closeSheet(); render({ keep: true }); toast(n ? `已校正 ${n} 個帳戶` : '沒有填任何帳戶');
     }, text: '套用' })));
 }
@@ -4164,7 +4202,7 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate };
+window.__gongsi = { get S() { return S; }, U, render, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate };
 boot();
 })();
 </script>
