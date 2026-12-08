@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1F2A5A" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141A30" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -55,10 +55,11 @@ html,body{margin:0;background:var(--paper);color:var(--ink);
   -webkit-text-size-adjust:100%;overscroll-behavior:none}
 /* 固定的外框：只有中間的內容捲動，上面的標題列和下面的分頁列不會跟著滑 */
 html,body{height:100%;overflow:hidden}
+html{touch-action:manipulation}
 body{display:flex;flex-direction:column;height:100dvh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
-input,select,textarea{background:var(--surface-2);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:10px 12px;width:100%;min-width:0}
+input,select,textarea{font-size:16px;background:var(--surface-2);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:10px 12px;width:100%;min-width:0}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--biz);outline-offset:-1px;border-color:transparent}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--biz);padding:0;flex:none}
 :focus-visible{outline:2px solid var(--biz);outline-offset:2px}
@@ -381,7 +382,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .kp-acc .ellip{max-width:9.5em}
 .kp-acc .caret{opacity:.7;font-size:11px}
 .kp-note{grid-column:span 4;display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:14px;padding:4px 6px 4px 12px;min-height:50px}
-.kp-note input{flex:1;min-width:0;border:0;background:transparent;font-size:15px;color:var(--ink);padding:6px 0;outline:none;box-shadow:none;border-radius:0}
+.kp-note input{flex:1;min-width:0;border:0;background:transparent;font-size:16px;color:var(--ink);padding:6px 0;outline:none;box-shadow:none;border-radius:0}
 .kp-amt{display:flex;flex-direction:column;align-items:flex-end;flex:none;max-width:62%;padding-right:6px}
 .kp-amt .expr{font-family:var(--num);font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .kp-amt .val{font-family:var(--num);font-size:28px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -440,6 +441,9 @@ tr.cur td:first-child{font-weight:700}
 .ph-x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:11px}
 .photo-view{position:fixed;inset:0;z-index:90;background:rgba(5,8,14,.94);display:flex;align-items:center;justify-content:center}
 .photo-view img{max-width:100%;max-height:100%;object-fit:contain}
+.photo-view.zoomed{display:block;overflow:auto;-webkit-overflow-scrolling:touch}
+.photo-view.zoomed img{max-width:none;max-height:none;width:220%;display:block}
+.photo-view .icon-btn{position:fixed!important;z-index:2}
 
 /* ---------- lock ---------- */
 #lock{position:fixed;inset:0;z-index:100;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
@@ -715,7 +719,7 @@ async function compressImage(file) {
 }
 function viewPhoto(id) {
   const box = h('div', { class: 'photo-view', onclick: () => box.remove() }, h('button', { class: 'icon-btn', style: { position: 'absolute', top: 'calc(var(--safe-t) + 10px)', right: '12px', color: '#fff' }, 'aria-label': '關閉', text: '✕' }));
-  photoURL(id).then(u => { if (u) box.append(h('img', { src: u, alt: '憑證' })); });
+  photoURL(id).then(u => { if (u) box.append(h('img', { src: u, alt: '憑證（點一下放大）', onclick: e => { e.stopPropagation(); box.classList.toggle('zoomed'); } })); });
   document.body.append(box);
 }
 let saveT = null, chain = Promise.resolve();
@@ -1090,6 +1094,9 @@ function renderTabs() {
   document.addEventListener('focusout', e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) setTimeout(heal, 160); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(heal, 250); });
 })();
+/* 不讓畫面被雙指或雙擊放大縮小（iOS 會忽略 user-scalable=no，所以擋掉手勢事件） */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.scale !== undefined && e.scale !== 1) e.preventDefault(); }, { passive: false });
 $('#view').addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', $('#view').scrollTop > 4), { passive: true });
 
 /* ============ render ============ */
