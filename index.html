@@ -3359,7 +3359,7 @@ function viewBackup() {
   } });
   const addIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { importAdditions(JSON.parse(await f.text())); } catch (err) { toast('讀取失敗：' + err.message); }
+    try { const j = JSON.parse(await f.text()); if (j && j.kind === 'fix') importFix(j); else importAdditions(j); } catch (err) { toast('讀取失敗：' + err.message); }
   } });
   return h('div', { class: 'stack' },
     h('section', { class: 'card' },
@@ -3372,8 +3372,9 @@ function viewBackup() {
       h('button', { class: 'btn block', onclick: () => restore.click(), text: '📂 從備份檔還原' }), restore),
     h('section', { class: 'card' },
       h('h2', { text: '加入項目' }),
-      h('p', { class: 'note', text: '從檔案加入年度固定支出這類設定，只會新增，不會動到現有的記錄和帳戶。' }),
-      h('button', { class: 'btn block', onclick: () => addIn.click(), text: '➕ 從檔案加入項目' }), addIn),
+      h('p', { class: 'note', text: '從檔案加入年度固定支出這類設定，或匯入修正檔（例如把賣貨便撥款改成正確的類別和事業線）。匯入前都會先列出來讓你確認。' }),
+      h('button', { class: 'btn block', onclick: () => addIn.click(), text: '➕ 從檔案加入項目或修正' }), addIn,
+      S.settings.lastFix ? h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: undoFix, text: `↩︎ 復原上次修正（${S.settings.lastFix.title}）` }) : null),
     h('section', { class: 'card' },
       h('h2', { text: '匯出明細' }),
       h('p', { class: 'note', text: '匯出全部記錄成 CSV（可用 Excel、Google 試算表開），含公私欄位。' }),
@@ -3388,6 +3389,66 @@ function viewBackup() {
       }, text: '清除全部資料' })));
 }
 
+/* 修正檔：找到現有的記錄（同日期附近、同金額）改類別／事業線，或拆成幾筆；找不到的可以新增 */
+function importFix(j) {
+  if (!j || j.kind !== 'fix' || !Array.isArray(j.items)) throw new Error('這不是修正檔');
+  const tag = String(j.id || j.title || 'fix');
+  const lineId = x => { const l = (S.lines || []).find(l => l.id === x || l.name === x || l.name.toLowerCase() === String(x || '').toLowerCase()); return l ? l.id : null; };
+  const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || {}).id || null;
+  const used = new Set();
+  const plans = j.items.map(it => {
+    const f = it.find || {}, days = f.days != null ? +f.days : 2;
+    const near = t => t.type === (f.type || 'income') && Math.abs(t.amount - f.amount) < 0.005 && Math.abs((new Date(t.date) - new Date(f.date)) / 864e5) <= days;
+    const done = S.txns.some(t => t.fix === tag && t.date === f.date && it.into.some(x => Math.abs(x.amount - t.amount) < 0.005)) || S.txns.some(t => t.fix === tag && it.into.length === 1 && near(t));
+    const cands = S.txns.filter(t => !used.has(t.id) && t.fix !== tag && near(t)).sort((a, b) => (a.date === f.date ? 0 : 1) - (b.date === f.date ? 0 : 1) || (scopeOf(b) === 'biz') - (scopeOf(a) === 'biz'));
+    const hit = done ? null : cands[0] || null;
+    if (hit) used.add(hit.id);
+    const mode = done ? 'done' : hit ? (it.into.length > 1 ? 'split' : 'edit') : it.ifMissing === 'add' ? 'add' : 'skip';
+    return { it, hit, mode, acc: hit ? hit.acc : findAcc(it.acc) };
+  });
+  const desc = p => {
+    const parts = p.it.into.map(x => `${x.cat}・${lineName(lineId(x.line)) || (x.scope === 'biz' ? '工作室' : '個人')} ${money(x.amount)}`).join('＋');
+    if (p.mode === 'done') return '已經改過了';
+    if (p.mode === 'skip') return `App 裡找不到 ${money(p.it.find.amount)}，先略過${p.it.why ? '（' + p.it.why + '）' : ''}`;
+    if (p.mode === 'add') return `找不到，新增到${accName(p.acc)}：${parts}`;
+    const c = catMap.get(p.hit.cat);
+    return `${+p.hit.date.slice(5, 7)}/${+p.hit.date.slice(8)} ${accName(p.hit.acc)} ${money(p.hit.amount)}（${c ? c.name : ''}）→ ${p.mode === 'split' ? '拆成 ' : ''}${parts}`;
+  };
+  const checks = plans.map(p => h('input', { type: 'checkbox', checked: p.mode !== 'done' && p.mode !== 'skip', disabled: p.mode === 'done' || p.mode === 'skip' ? true : null }));
+  openSheet(j.title || '匯入修正', h('div', {},
+    j.note ? h('p', { class: 'note', style: { marginTop: 0 }, text: j.note }) : null,
+    h('div', { class: 'list' }, plans.map((p, i) => h('label', { class: 'li', style: { alignItems: 'flex-start' } }, checks[i],
+      h('span', { class: 'grow' }, h('div', { style: { fontWeight: 600 }, text: p.it.label }), h('div', { class: 'small muted', text: desc(p) }))))),
+    h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => {
+      const undo = { title: j.title || '修正', at: Date.now(), before: [], added: [] };
+      let n = 0;
+      plans.forEach((p, i) => {
+        if (!checks[i].checked || !(p.mode === 'edit' || p.mode === 'split' || p.mode === 'add')) return;
+        const mk = (x, base) => {
+          const scope = x.scope === 'per' ? 'per' : 'biz', type = (p.it.find && p.it.find.type) || 'income';
+          const t = Object.assign(base || { id: uid(), type, acc: p.acc, to: null, date: p.it.find.date, created: Date.now() + n, batch: null, rec: null }, {
+            amount: r2(x.amount), cat: ensureCat(scope, type, x.cat, x.emoji || guessEmoji(x.cat, scope, type)), note: x.note != null ? x.note : (base ? base.note : ''), fix: tag });
+          if (scope === 'biz' && lineId(x.line)) t.line = lineId(x.line); else delete t.line;
+          return t;
+        };
+        if (p.hit) {
+          undo.before.push(JSON.parse(JSON.stringify(p.hit)));
+          mk(p.it.into[0], p.hit);
+          for (const x of p.it.into.slice(1)) { const t = mk(x, null); t.acc = p.hit.acc; t.date = p.hit.date; S.txns.push(t); undo.added.push(t.id); }
+        } else for (const x of p.it.into) { const t = mk(x, null); S.txns.push(t); undo.added.push(t.id); }
+        n++;
+      });
+      if (n) S.settings.lastFix = undo;
+      reindex(); save(); closeSheet(); render({ keep: true }); toast(n ? `已修正 ${n} 項` : '沒有勾選任何項目');
+    }, text: '套用勾選的修正' })));
+}
+function undoFix() {
+  const u = S.settings.lastFix; if (!u) return;
+  if (!confirm(`復原「${u.title}」？會改回修正前的樣子。`)) return;
+  const back = new Map(u.before.map(t => [t.id, t])), gone = new Set(u.added);
+  S.txns = S.txns.filter(t => !gone.has(t.id)).map(t => back.get(t.id) || t);
+  delete S.settings.lastFix; save(); render({ keep: true }); toast('已復原');
+}
 function importAdditions(j) {
   if (!j || j.kind !== 'add' || !Array.isArray(j.annual)) throw new Error('這不是「加入項目」的檔案');
   const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || liveAccounts().find(a => LIQUID.includes(a.type) && a.owner !== 'biz') || {}).id || null;
