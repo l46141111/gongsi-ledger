@@ -3348,8 +3348,10 @@ function viewBackup() {
     const f = e.target.files[0]; if (!f) return;
     try {
       const j = JSON.parse(await f.text());
+      if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
+      if (j && j.kind === 'add') return importAdditions(j);
       const st = j && j.state ? j.state : j;
-      if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('不是公私分明的備份檔');
+      if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
       if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
       await idbClear();
       for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) {} }
