@@ -842,10 +842,33 @@ function nextDate(date, freq, day) {
   if (freq === 'yearly') return clampDate(y + 1, m, day || d);
   return null;
 }
+/* 只提醒的固定收支：到期前後出現在提醒，記了一筆（或過期一週）就換到下一期 */
+function remindMatch(r) {
+  const lo = addDays(r.next, -7), hi = addDays(r.next, 7), key = (r.note || '').toLowerCase().replace(/\s|月費|費/g, '');
+  const only = S.recurring.filter(x => x.cat === r.cat && x.remind).length === 1;
+  return S.txns.find(t => t.id !== r.lastMatch && t.type === r.type && t.cat === r.cat && t.date >= lo && t.date <= hi && (t.remindOf === r.id ||
+    (Math.abs(t.amount - r.amount) <= Math.max(10, r.amount * 0.15) && (!key || r.type === 'income' || (t.note || '').toLowerCase().replace(/\s/g, '').includes(key) || (!t.note && only))))) || null;
+}
+function advanceReminders() {
+  const today = todayStr(); let moved = 0;
+  for (const r of S.recurring) {
+    if (!r.active || !r.remind || !r.next) continue;
+    let g = 0;
+    let m = null;
+    while (r.next && g++ < 60 && (r.next < addDays(today, -7) || (r.next <= addDays(today, 7) && (m = remindMatch(r))))) {
+      if (m) { r.lastMatch = m.id; m = null; }
+      r.next = nextDate(r.next, r.freq, r.day); moved++;
+      if (r.end && r.next > r.end) { r.active = false; break; }
+    }
+  }
+  if (moved) save();
+  return moved;
+}
 function runRecurring() {
   const today = todayStr(); let n = 0;
+  advanceReminders();
   for (const r of S.recurring) {
-    if (!r.active || !r.next) continue;
+    if (!r.active || !r.next || r.remind) continue;
     let guard = 0;
     while (r.next <= today && guard++ < 400) {
       if (r.end && r.next > r.end) { r.active = false; break; }
@@ -1344,8 +1367,14 @@ function remindersCard() {
     if (due <= lim && owe > 0) items.push([`💳 ${a.name} ${+due.slice(5, 7)}/${+due.slice(8)} 繳款`, `未繳 ${money(owe)}`, () => openEditor(null, { type: 'transfer', to: a.id })]);
   }
   for (const r of S.recurring) {
-    if (!r.active || !r.next || r.next > addDays(td, 3)) continue;
-    const c = catMap.get(r.cat);
+    if (!r.active || !r.next || r.next > addDays(td, r.remind ? 5 : 3)) continue;
+    const c = catMap.get(r.cat), dd = daysUntil(r.next);
+    if (r.remind) {
+      const when = dd === 0 ? '今天' : dd > 0 ? `${dd} 天後` : `過了 ${-dd} 天`;
+      items.push([`🔔 ${r.note || (c ? c.name : '')} ${+r.next.slice(5, 7)}/${+r.next.slice(8)}（${when}），記得${r.type === 'income' ? '確認入帳' : '付'}`, money(r.amount),
+        () => openEditor(null, { type: r.type, scope: c ? c.scope : 'per', acc: r.acc, cat: r.cat, note: r.note, amount: r.amount, date: r.next <= td ? r.next : td, remindOf: r.id })]);
+      continue;
+    }
     items.push([`🔁 ${r.next.slice(5).replace('-', '/')} ${r.type === 'transfer' ? '轉帳' : (c ? c.name : '')}${r.note ? '・' + r.note : ''}`, money(r.amount), () => { U.page = 'recurring'; render(); }]);
   }
   for (const a of S.annual) {
@@ -1763,6 +1792,7 @@ function openEditor(t0, preset = {}) {
   st.rep = 'none';
   st.ven = src ? (src.ven || null) : (preset.ven || null);
   st.noSettle = !!(src && src.noSettle);
+  st.remindOf = t0 ? (t0.remindOf || null) : (preset.remindOf || null);
   st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
   let photos = t0 && t0.photos ? t0.photos.slice() : [];
   const added = [], removed = [];
@@ -1971,6 +2001,7 @@ function openEditor(t0, preset = {}) {
     if (st.type !== 'transfer' && st.scope === 'biz' && st.line) { t.line = st.line; S.settings.lastLine = st.line; }
     if (st.type !== 'transfer' && st.ven && accMap.has(st.ven)) t.ven = st.ven;
     if (st.type === 'transfer' && st.noSettle) t.noSettle = true;
+    if (st.remindOf) t.remindOf = st.remindOf;
     if (t0 && t0.hold && t.type === 'expense') {   // 保留定期定額的連結（不然庫存會少算）
       t.hold = t0.hold;
       for (const k of ['dcaPlan', 'sh', 'dcaEst']) if (t0[k] != null) t[k] = t0[k];
@@ -1989,6 +2020,7 @@ function openEditor(t0, preset = {}) {
     }
     delPhotos(removed);
     committed = true;
+    if (t.remindOf) advanceReminders();
     save(); requestPersist();
     if (again) {
       expr = ''; st.note = ''; noteIn.value = ''; st.rep = 'none'; photos = []; added.length = 0; removed.length = 0; committed = false;
@@ -3286,7 +3318,7 @@ function viewRecurring() {
       h('span', {}, r.type === 'transfer' ? '🔁' : catGlyph(c)),
       h('span', { class: 'grow' },
         h('div', { text: `${r.type === 'transfer' ? '轉帳' : (c ? c.name : '?')} ${money(r.amount)}${r.note ? '，' + r.note : ''}` }),
-        h('div', { class: 'small muted', text: `${FREQ[r.freq]}，${r.active ? '下次 ' + r.next + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
+        h('div', { class: 'small muted', text: `${FREQ[r.freq]}${r.remind ? '・只提醒' : ''}，${r.active ? '下次 ' + r.next + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
       h('span', { class: 'chev', text: '›' }));
   })));
   wrap.append(h('button', { class: 'btn block primary', onclick: () => { openEditor(null); toast('記帳時把「重複」選成每月／每週／每年'); }, text: '＋ 新增固定收支' }));
@@ -3298,16 +3330,19 @@ function editRecurring(r) {
   const freq = h('select', {}, ['weekly', 'monthly', 'yearly'].map(k => h('option', { value: k, selected: r.freq === k ? true : null, text: FREQ[k] })));
   const note = h('input', { value: r.note || '' });
   const active = h('input', { type: 'checkbox', checked: r.active });
+  const remind = h('input', { type: 'checkbox', checked: !!r.remind });
   const endIn = h('input', { type: 'date', value: r.end || '' });
   openSheet('固定收支', h('div', {},
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '金額' }), amt), h('label', { class: 'field' }, h('span', { text: '頻率' }), freq)),
-    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '下次記入日期' }), next), h('label', { class: 'field' }, h('span', { text: '最後一次（選填）' }), endIn)),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: r.remind ? '下次到期日' : '下次記入日期' }), next), h('label', { class: 'field' }, h('span', { text: '最後一次（選填）' }), endIn)),
     h('label', { class: 'field' }, h('span', { text: '備註' }), note),
     h('label', { class: 'li', style: { padding: '8px 0' } }, active, h('span', { class: 'grow', text: '啟用' })),
+    r.dca || r.ven ? null : h('label', { class: 'li', style: { padding: '8px 0' } }, remind, h('span', { class: 'grow' }, h('div', { text: '只提醒，不自動記帳' }), h('div', { class: 'small muted', text: '到期前在記帳本上方提醒，點提醒就能記一筆' }))),
     h('div', { class: 'row-btns' },
       h('button', { class: 'btn primary', onclick: () => {
         if (!(+amt.value > 0)) return toast('金額要大於 0');
         Object.assign(r, { amount: r2(amt.value), next: next.value || todayStr(), freq: freq.value, note: note.value.trim(), active: active.checked, day: +(next.value || todayStr()).slice(8), end: endIn.value || null });
+        if (!r.dca && !r.ven) { if (remind.checked) r.remind = true; else delete r.remind; }
         save(); closeSheet(); if (runRecurring()) {} render({ keep: true });
       }, text: '儲存' }),
       h('button', { class: 'btn danger', onclick: () => { if (!confirm('刪除這個固定收支？已經記入的記錄會保留。')) return; S.recurring = S.recurring.filter(x => x.id !== r.id); save(); closeSheet(); render({ keep: true }); }, text: '刪除' }))));
@@ -3451,6 +3486,32 @@ function importFix(j) {
       reindex(); save(); closeSheet(); render({ keep: true }); toast(n ? `已修正 ${n} 項` : '沒有勾選任何項目');
     }, text: '套用勾選的修正' })));
 }
+function importRecurring(j) {
+  const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || liveAccounts().find(a => LIQUID.includes(a.type) && a.owner !== 'biz') || {}).id || null;
+  const items = j.recurring.map(x => {
+    const type = x.type === 'income' ? 'income' : 'expense', scope = x.scope === 'biz' ? 'biz' : 'per';
+    const c = S.categories.find(c => c.scope === scope && c.kind === type && c.name === x.cat);
+    const dup = S.recurring.some(r => r.type === type && (r.note || '') === (x.note || '') && Math.abs(r.amount - x.amount) < 0.005 && r.freq === (x.freq || 'monthly'));
+    return { ...x, type, scope, catId: c ? c.id : null, dup };
+  });
+  const checks = items.map(x => h('input', { type: 'checkbox', checked: !x.dup }));
+  openSheet(j.title || '加入固定收支', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '勾選要加入的固定收支。已經有同名同金額的，預設不勾。' }),
+    h('div', { class: 'list' }, items.map((x, i) => h('label', { class: 'li' }, checks[i],
+      h('span', { class: 'grow' }, h('div', { text: x.note }),
+        h('div', { class: 'small muted', text: `${FREQ[x.freq || 'monthly']} ${x.day} 號，下次 ${+x.next.slice(5, 7)}/${+x.next.slice(8)}，${x.acc || '預設帳戶'}，${x.remind ? '只提醒' : '自動記帳'}${x.dup ? '（已經有了）' : ''}` })),
+      h('span', { class: 'acc-bal ' + (x.type === 'income' ? 'inc' : 'exp'), text: money(x.amount) })))),
+    h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => {
+      let n = 0;
+      items.forEach((x, i) => {
+        if (!checks[i].checked) return;
+        const cat = x.catId || ensureCat(x.scope, x.type, x.cat, x.emoji || guessEmoji(x.cat, x.scope, x.type));
+        S.recurring.push(Object.assign({ id: uid(), type: x.type, amount: r2(x.amount), acc: findAcc(x.acc), to: null, cat, note: x.note || '', freq: x.freq || 'monthly', day: +x.day, next: x.next, end: null, active: true }, x.remind ? { remind: true } : {}));
+        n++;
+      });
+      save(); closeSheet(); if (n) runRecurring(); U.page = 'recurring'; render(); toast(n ? `已加入 ${n} 項` : '沒有勾選任何項目');
+    }, text: '加入勾選的項目' })));
+}
 function undoFix() {
   const u = S.settings.lastFix; if (!u) return;
   if (!confirm(`復原「${u.title}」？會改回修正前的樣子。`)) return;
@@ -3459,6 +3520,7 @@ function undoFix() {
   delete S.settings.lastFix; save(); render({ keep: true }); toast('已復原');
 }
 function importAdditions(j) {
+  if (j && j.kind === 'add' && Array.isArray(j.recurring) && !Array.isArray(j.annual)) return importRecurring(j);
   if (!j || j.kind !== 'add' || !Array.isArray(j.annual)) throw new Error('這不是「加入項目」的檔案');
   const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || liveAccounts().find(a => LIQUID.includes(a.type) && a.owner !== 'biz') || {}).id || null;
   const items = j.annual.map(x => ({ ...x, every: Math.max(1, +x.every || 1), dup: S.annual.some(a => a.name === x.name && a.month === +x.month && a.day === +x.day) }));
