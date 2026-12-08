@@ -106,7 +106,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .card-head{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .tag{display:inline-flex;align-items:center;gap:7px;font-weight:650;font-size:15px}
 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
-.dot.biz{background:var(--biz)}.dot.per{background:var(--per)}.dot.tr{background:var(--axis)}
+.dot.biz{background:var(--biz)}.dot.per{background:var(--per)}.dot.tr{background:var(--axis)}.dot.sep{background:transparent;box-shadow:inset 0 0 0 2px var(--ink-2)}
 .big{font-family:var(--num);font-size:40px;font-weight:700;letter-spacing:-.3px;line-height:1.1;margin:4px 0 2px;font-variant-numeric:tabular-nums}
 .mid{font-family:var(--num);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:10px 0 2px;border:1px solid var(--hair);border-radius:12px;overflow:hidden}
@@ -586,6 +586,19 @@ function migrate(s) {
     for (const hd of s.holdings || []) if (hd.dca) delete hd.dca.px;
     s.settings.dcaFee0 = true;
   }
+  if (s.settings && !s.settings.venSep) {
+    const vrec = new Map((s.recurring || []).filter(r => r.ven).map(r => [r.id, r.ven]));
+    for (const a of (s.accounts || []).filter(x => x.type === 'venture')) {
+      a.exclude = true;   // 不算進淨資產
+      const stem = a.name.replace(/(工作室|有限公司|股份有限公司|公司)$/, '').trim();
+      for (const t of s.txns || []) {
+        if (t.type === 'transfer' || t.ven) continue;
+        const note = t.note || '';
+        if (vrec.get(t.rec) === a.id || note.includes(a.name) || (stem.length >= 2 && note.includes(stem))) t.ven = a.id;
+      }
+    }
+    s.settings.venSep = true;
+  }
   // 舊版自動記的定期定額：記下原本預計扣多少，之後改設定也還能估算整股
   const recs = new Map((s.recurring || []).map(r => [r.id, r]));
   for (const t of s.txns || []) if (t.hold && t.dcaPlan == null && !t.dcaEst) {
@@ -689,11 +702,16 @@ const accName = id => { const a = accMap.get(id); return a ? a.name : '（已刪
 const sortedCats = (scope, kind, withArchived) => S.categories.filter(c => c.scope === scope && c.kind === kind && (withArchived || !c.archived)).sort((a, b) => a.order - b.order);
 const liveAccounts = () => S.accounts.filter(a => !a.archived).sort((a, b) => a.order - b.order);
 
+/* 投資項目（例如高雄轉交廚）是另外一包錢：媽媽給的資金、轉進去的錢、還款和利息都「另計」，
+   不算進收入、支出、結餘、圖表、預算和淨資產，只在投資項目卡片看 */
+const isVenAcc = id => { const a = accMap.get(id); return !!a && a.type === 'venture'; };
+const sepOf = t => (t.ven && accMap.has(t.ven) ? t.ven : null) || (isVenAcc(t.acc) ? t.acc : null) || (t.type === 'transfer' && isVenAcc(t.to) ? t.to : null);
 function summarize(list) {
   const mk = () => ({ inc: 0, exp: 0, ci: new Map(), ce: new Map(), n: 0, byLine: new Map() });
-  const r = { biz: mk(), per: mk(), tr: 0 };
+  const r = { biz: mk(), per: mk(), tr: 0, sepInc: 0, sepExp: 0 };
   for (const t of list) {
     if (t.type === 'transfer') { r.tr += t.amount; continue; }
+    if (sepOf(t)) { if (t.type === 'income') r.sepInc += t.amount; else r.sepExp += t.amount; continue; }
     const s = r[scopeOf(t)]; s.n++;
     if (s === r.biz) { const ln = lineOf(t); const v = s.byLine.get(ln) || { inc: 0, exp: 0 }; if (t.type === 'income') v.inc += t.amount; else v.exp += t.amount; s.byLine.set(ln, v); }
     if (t.type === 'income') { s.inc += t.amount; s.ci.set(t.cat, (s.ci.get(t.cat) || 0) + t.amount); }
@@ -712,7 +730,7 @@ function balances(upto) {
   }
   return m;
 }
-const netWorth = bal => S.accounts.filter(a => !a.exclude && !a.archived).reduce((s, a) => s + (bal.get(a.id) || 0), 0);
+const netWorth = bal => S.accounts.filter(a => !a.exclude && !a.archived && a.type !== 'venture').reduce((s, a) => s + (bal.get(a.id) || 0), 0);
 /* periods: a "month" can start on any day (自訂財務月起始日) */
 const addDays = (date, n) => { const [y, m, d] = date.split('-').map(Number); return ds(new Date(y, m - 1, d + n)); };
 function monthRange(y, m) {
@@ -733,7 +751,7 @@ const rangeLabel = ([a, b]) => `${+a.slice(5, 7)}/${+a.slice(8)} – ${+b.slice(
 function customSpent(cb, list) {
   const set = new Set(cb.cats || []);
   return list.reduce((s, t) => {
-    if (t.type !== 'expense' || scopeOf(t) !== cb.scope) return s;
+    if (t.type !== 'expense' || scopeOf(t) !== cb.scope || sepOf(t)) return s;
     const hit = set.has(t.cat);
     return (cb.mode === 'exclude' ? !hit : hit) ? s + t.amount : s;
   }, 0);
@@ -776,6 +794,7 @@ function runRecurring() {
     while (r.next <= today && guard++ < 400) {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
+      if (r.ven) t.ven = r.ven;
       if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount);
         const f = S.quotes.FX_USDTWD; if (hd.mkt === 'us' && f && f.p > 0 && Date.now() - (f.at || 0) < 4 * 864e5) t.fx = f.p; } }
       S.txns.push(t);
@@ -1106,8 +1125,8 @@ function bookList() {
       cur = t.date;
       const d = new Date(t.date + 'T00:00:00');
       const dayList = list.filter(x => x.date === cur);
-      const dexp = dayList.filter(x => x.type === 'expense').reduce((sm, x) => sm + x.amount, 0);
-      const dinc = dayList.filter(x => x.type === 'income').reduce((sm, x) => sm + x.amount, 0);
+      const dexp = dayList.filter(x => x.type === 'expense' && !sepOf(x)).reduce((sm, x) => sm + x.amount, 0);
+      const dinc = dayList.filter(x => x.type === 'income' && !sepOf(x)).reduce((sm, x) => sm + x.amount, 0);
       wrap.append(h('div', { class: 'day-head' },
         h('span', { text: `${d.getMonth() + 1}/${d.getDate()} 週${'日一二三四五六'[d.getDay()]}` }),
         h('span', { class: 'tnum' }, dinc ? h('span', { class: 'inc', text: '收 ' + money(dinc) }) : null, dexp ? h('span', { class: 'exp', text: '支 ' + money(dexp) }) : null)));
@@ -1516,7 +1535,8 @@ function txnRow(t, o = {}) {
   const scope = t.type === 'transfer' ? 'tr' : scopeOf(t);
   const title = t.type === 'transfer' ? '轉帳' : (c ? c.name : '（已刪除類別）');
   const accTxt = t.type === 'transfer' ? `${accName(t.acc)} → ${accName(t.to)}` : accName(t.acc);
-  const scopeLbl = scope === 'tr' ? null : scope === 'biz' && multiLine() ? `工作室・${lineName(lineOf(t))}` : SCOPE[scope];
+  const sepId = t.type !== 'transfer' ? sepOf(t) : null;
+  const scopeLbl = scope === 'tr' ? null : sepId ? `另計・${accName(sepId).replace(/工作室$/, '')}` : scope === 'biz' && multiLine() ? `工作室・${lineName(lineOf(t))}` : SCOPE[scope];
   const amtTxt = t.type === 'expense' ? money(-t.amount, { sign: t.amount < 0 }) : t.type === 'income' ? money(t.amount, { sign: true }) : money(t.amount);
   const sel = U.select;
   return h('button', {
@@ -1531,7 +1551,7 @@ function txnRow(t, o = {}) {
       h('div', { class: 'ellip' }, title, t.rec ? h('span', { class: 'muted small', text: ' ↻' }) : null, t.photos && t.photos.length ? h('span', { class: 'muted small', text: ` 📎${t.photos.length}` }) : null),
       h('div', { class: 'sub' },
         o.showDate ? h('span', { text: t.date.slice(5).replace('-', '/') }) : null,
-        scopeLbl ? h('span', { class: 'sc' }, h('span', { class: 'dot ' + scope }), scopeLbl) : null,
+        scopeLbl ? h('span', { class: 'sc' }, h('span', { class: 'dot ' + (sepId ? 'sep' : scope) }), scopeLbl) : null,
         t.note || t.hold ? h('span', { class: 'nt', text: [t.note, dcaLabel(t)].filter(Boolean).join(' ') }) : null)),
     h('span', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', minWidth: 0 } },
       h('span', { class: 'amt ' + (t.type === 'income' ? 'inc' : t.type === 'expense' ? (t.amount < 0 ? 'inc' : 'exp') : ''), text: amtTxt }),
@@ -1561,7 +1581,7 @@ function filteredList(ignoreDay) {
 function calendar(list) {
   const [a, b] = periodRange(U.period); const ws = S.settings.weekStart || 0;
   const byDay = {};
-  for (const t of list) { const v = byDay[t.date] = byDay[t.date] || { e: 0, i: 0 }; if (t.type === 'expense') v.e += t.amount; else if (t.type === 'income') v.i += t.amount; }
+  for (const t of list) { const v = byDay[t.date] = byDay[t.date] || { e: 0, i: 0 }; if (sepOf(t)) continue; if (t.type === 'expense') v.e += t.amount; else if (t.type === 'income') v.i += t.amount; }
   const names = '日一二三四五六';
   const g = h('div', { class: 'cal' }, [...Array(7)].map((_, i) => h('div', { class: 'wd', text: names[(i + ws) % 7] })));
   const lead = (new Date(a + 'T00:00:00').getDay() - ws + 7) % 7;
@@ -1646,6 +1666,7 @@ function openEditor(t0, preset = {}) {
     : { type: preset.type || 'expense', acc: preset.acc || null, to: preset.to || null, cat: preset.cat || null, note: preset.note || '', date: preset.date || U.f.day || todayStr() };
   st.scope = src && src.type !== 'transfer' ? scopeOf(src) : (preset.scope || (U.tab === 'home' && (U.f.scope === 'biz' || U.f.scope === 'per') ? U.f.scope : S.settings.lastScope || 'per'));
   st.rep = 'none';
+  st.ven = src ? (src.ven || null) : (preset.ven || null);
   st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
   let photos = t0 && t0.photos ? t0.photos.slice() : [];
   const added = [], removed = [];
@@ -1783,6 +1804,13 @@ function openEditor(t0, preset = {}) {
       h('div', { class: 'accs' },
         S.lines.map(l => h('button', { class: 'chip' + (st.line === l.id ? ' on' : ''), type: 'button', onclick: () => { st.line = l.id; draw(); } }, h('span', { text: l.emoji }), l.name)),
         h('button', { class: 'chip', type: 'button', onclick: () => { const l = addLine(); if (l) { st.line = l.id; draw(); } } }, '＋'))));
+    const vens = st.type === 'transfer' ? [] : liveAccounts().filter(a => a.type === 'venture');
+    if (vens.length && (st.ven || t0 || (st.type === 'income' && st.scope === 'per'))) scroll.append(h('div', { class: 'line-pick' },
+      h('span', { class: 'lbl-inline', text: '另計' }),
+      h('div', { class: 'accs' },
+        h('button', { class: 'chip' + (!st.ven ? ' on' : ''), type: 'button', onclick: () => { st.ven = null; draw(); } }, '一般收支'),
+        vens.map(a => h('button', { class: 'chip' + (st.ven === a.id ? ' on' : ''), type: 'button', onclick: () => { st.ven = a.id; draw(); } }, h('span', { text: '🤝' }), a.name)))));
+    if (st.ven && st.type !== 'transfer') scroll.append(h('div', { class: 'small muted', style: { margin: '-4px 0 8px' }, text: '這筆是投資項目的錢，不算進收支、結餘和圖表。' }));
     if (st.type !== 'transfer') {
       const all = sortedCats(st.scope, st.type), freq = freqCats(st.scope, st.type);
       const useFreq = freq.length >= 4 && all.length > 10;
@@ -1840,6 +1868,7 @@ function openEditor(t0, preset = {}) {
     const t = { id: t0 ? t0.id : uid(), type: st.type, amount: refund && st.type === 'expense' ? -amt : amt, acc: st.acc, to: st.type === 'transfer' ? st.to : null, cat: st.type === 'transfer' ? null : st.cat, note: (st.note || '').trim(), date: st.date || todayStr(), created: t0 ? t0.created : Date.now(), batch: t0 ? t0.batch || null : null, rec: t0 ? t0.rec || null : null };
     if (photos.length) t.photos = photos.slice();
     if (st.type !== 'transfer' && st.scope === 'biz' && st.line) { t.line = st.line; S.settings.lastLine = st.line; }
+    if (st.type !== 'transfer' && st.ven && accMap.has(st.ven)) t.ven = st.ven;
     if (t0 && t0.hold && t.type === 'expense') {   // 保留定期定額的連結（不然庫存會少算）
       t.hold = t0.hold;
       for (const k of ['dcaPlan', 'sh', 'dcaEst']) if (t0[k] != null) t[k] = t0[k];
@@ -1963,9 +1992,14 @@ const liquidCash = bal => S.accounts.filter(a => LIQUID.includes(a.type)).reduce
 /* money that actually moved in and out of cash, bank and e-wallet accounts in [a, b] */
 function cashFlow([a, b]) {
   const r = { start: liquidCash(balances(addDays(a, -1))), end: liquidCash(balances(b)),
-    inBiz: 0, inPer: 0, outBiz: 0, outPer: 0, card: 0, invOut: 0, invIn: 0, othOut: 0, othIn: 0, cardSpend: 0 };
+    inBiz: 0, inPer: 0, outBiz: 0, outPer: 0, card: 0, invOut: 0, invIn: 0, othOut: 0, othIn: 0, cardSpend: 0, sepIn: 0, sepOut: 0 };
   for (const t of S.txns) {
     if (t.date < a || t.date > b) continue;
+    if (sepOf(t)) {   // 投資項目另計
+      if (t.type === 'transfer') { const fl = isLiquid(t.acc), tl = isLiquid(t.to); if (fl && !tl) r.sepOut += t.amount; else if (!fl && tl) r.sepIn += t.amount; }
+      else if (isLiquid(t.acc)) { if (t.type === 'income') r.sepIn += t.amount; else r.sepOut += t.amount; }
+      continue;
+    }
     if (t.type === 'transfer') {
       const fl = isLiquid(t.acc), tl = isLiquid(t.to);
       if (fl === tl) continue;
@@ -2087,7 +2121,7 @@ function viewCash() {
   const steps = [{ label: '期初', value: cf.start, total: true }];
   const add = (label, v) => { if (Math.abs(v) > 0.005) steps.push({ label, value: v }); };
   add('收入', cf.inBiz + cf.inPer); add('付現支出', -(cf.outBiz + cf.outPer)); add('繳卡費', -cf.card);
-  add('投資', cf.invIn - cf.invOut); add('其他', cf.othIn - cf.othOut);
+  add('投資', cf.invIn - cf.invOut); add('其他', cf.othIn - cf.othOut); add('另計', cf.sepIn - cf.sepOut);
   steps.push({ label: '期末', value: cf.end, total: true });
   const row = (label, v, cls, hint) => Math.abs(v) < 0.005 ? null : h('div', { class: 'acc-row' },
     h('span', { class: 'grow' }, h('div', { text: label }), hint ? h('div', { class: 'small muted', text: hint }) : null),
@@ -2100,7 +2134,8 @@ function viewCash() {
       row('工作室付現支出', -cf.outBiz, 'exp'), row('個人付現支出', -cf.outPer, 'exp'),
       row('繳信用卡費', -cf.card, 'exp', '刷卡的錢在這時候才真的離開帳戶'),
       row('買進股票、投資', -cf.invOut, 'exp'), row('賣出、投資取回', cf.invIn, 'inc'),
-      row('其他轉出', -cf.othOut, 'exp', '轉到應收應付或其他帳戶'), row('其他轉入', cf.othIn, 'inc'))));
+      row('其他轉出', -cf.othOut, 'exp', '轉到應收應付或其他帳戶'), row('其他轉入', cf.othIn, 'inc'),
+      row('投資項目另計的錢（進）', cf.sepIn, 'inc', '例如家人給的投資資金、還款、利息'), row('投資項目另計的錢（出）', -cf.sepOut, 'exp', '轉進投資項目'))));
   // trend
   let months = [];
   if (p.mode === 'month') { for (let i = 5; i >= 0; i--) { let y = p.y, m = p.m - i; while (m < 1) { m += 12; y--; } months.push([y, m]); } }
@@ -2111,7 +2146,7 @@ function viewCash() {
   wrap.append(h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('span', { class: 'tag', text: p.mode === 'month' ? '近 6 個月' : `${p.y} 每月` })),
     h('div', { class: 'sec-title' }, h('span', { text: '每月淨現金流' }), h('span', { text: '點長條看明細' })),
-    columnChart({ labels, values: flows.map(f => r2(f.net)), signed: true, focus, tips: flows.map((f, i) => [[`${months[i][0]}/${months[i][1]}`], ['流入', money(f.inBiz + f.inPer + f.invIn + f.othIn)], ['流出', money(f.outBiz + f.outPer + f.card + f.invOut + f.othOut)], ['淨現金流', money(f.net, { sign: true })]]) }),
+    columnChart({ labels, values: flows.map(f => r2(f.net)), signed: true, focus, tips: flows.map((f, i) => [[`${months[i][0]}/${months[i][1]}`], ['流入', money(f.inBiz + f.inPer + f.invIn + f.othIn + f.sepIn)], ['流出', money(f.outBiz + f.outPer + f.card + f.invOut + f.othOut + f.sepOut)], ['淨現金流', money(f.net, { sign: true })]]) }),
     h('div', { class: 'sec-title' }, h('span', { text: '月底現金' })),
     lineChart({ labels, values: flows.map(f => r2(f.end)), tips: flows.map((f, i) => [[`${months[i][0]}/${months[i][1]} 月底`], ['現金', money(f.end)]]) })));
   // forecast
@@ -2545,7 +2580,7 @@ function editAccount(a) {
         if (!isNew && actual.value !== '') st.initial = r2(st.initial + (+actual.value - cur));
         st.closeDay = type.value === 'credit' && close.value ? Math.max(1, Math.min(31, +close.value)) : null;
         st.payDay = type.value === 'credit' && payIn.value ? Math.max(1, Math.min(31, +payIn.value)) : null;
-        st.exclude = excl.checked; st.archived = arch.checked; st.owner = owner;
+        st.exclude = excl.checked || (type.value === 'venture' && (isNew || a.type !== 'venture')); st.archived = arch.checked; st.owner = owner;
         if (type.value === 'venture') st.ven = { loan: r2(vLoan.value), equity: r2(vEq.value), repay: r2(vRepay.value), interest: r2(vInt.value), start: vStart.value, months: Math.max(0, Math.round(+vMonths.value || 0)), day: Math.max(1, Math.min(28, Math.round(+vDay.value || 5))), payTo: vPay.value };
         else delete st.ven;
         if (isNew) S.accounts.push(st); else { Object.assign(a, st); if (!st.ven) delete a.ven; }
@@ -2586,10 +2621,13 @@ function applyVenture(a) {
   if (v.interest > 0) S.recurring.push({ id: uid(), ven: a.id, type: 'income', amount: v.interest, acc: v.payTo, to: null, cat: ensureCat('per', 'income', '利息收入', '💹'), note: `${a.name} 利息`, freq: 'monthly', day, next, end: last, active: true });
 }
 function ventureStats(a) {
-  const r = { invested: +a.initial || 0, back: 0, interest: 0, divi: 0 };
+  const r = { invested: +a.initial || 0, back: 0, interest: 0, divi: 0, fund: 0 };
   for (const t of S.txns) {
     if (t.type === 'transfer') { if (t.to === a.id) r.invested += t.amount; if (t.acc === a.id) r.back += t.amount; }
-    else if (t.type === 'income' && (t.note || '').includes(a.name)) { const c = catMap.get(t.cat); if (c && c.name === '投資分紅') r.divi += t.amount; else r.interest += t.amount; }
+    else if (t.type === 'income' && (t.ven === a.id || (!t.ven && (t.note || '').includes(a.name)))) {
+      const c = catMap.get(t.cat), n = c ? c.name : '';
+      if (n === '投資分紅') r.divi += t.amount; else if (n === '利息收入') r.interest += t.amount; else r.fund += t.amount;
+    }
   }
   const v = a.ven || {};
   r.loan = +v.loan || 0; r.equity = +v.equity || 0; r.loanLeft = Math.max(0, r.loan - r.back);
@@ -2609,10 +2647,12 @@ function venturesCard() {
       st.loan > 0 ? progress('借款已還', st.back, st.loan, 'biz') : null,
       h('div', { class: 'small', style: { marginTop: '8px', display: 'flex', gap: '14px', flexWrap: 'wrap' } },
         h('span', { class: 'muted' }, '已收利息 ', h('b', { class: st.interest ? 'inc' : '', text: money(st.interest) })),
-        h('span', { class: 'muted' }, '已收分紅 ', h('b', { class: st.divi ? 'inc' : '', text: money(st.divi) }))),
+        h('span', { class: 'muted' }, '已收分紅 ', h('b', { class: st.divi ? 'inc' : '', text: money(st.divi) })),
+        st.fund ? h('span', { class: 'muted' }, '額外資金 ', h('b', { text: money(st.fund) })) : null),
+      h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '這包錢另計：資金、還款、利息都不算進收支、圖表和淨資產。' }),
       st.nextDate ? h('div', { class: 'small muted', style: { marginTop: '4px' }, text: `下次 ${st.nextDate.slice(0, 4)}/${+st.nextDate.slice(5, 7)}/${+st.nextDate.slice(8)}：${st.nextParts}` }) : null,
       h('div', { class: 'row-btns', style: { marginTop: '8px' } },
-        h('button', { class: 'btn sm', onclick: () => openEditor(null, { type: 'income', scope: 'per', acc: (a.ven || {}).payTo, note: a.name, cat: ensureCat('per', 'income', '投資分紅', '🪙') }), text: '記一筆分紅' }),
+        h('button', { class: 'btn sm', onclick: () => openEditor(null, { type: 'income', scope: 'per', acc: (a.ven || {}).payTo, note: a.name, ven: a.id, cat: ensureCat('per', 'income', '投資分紅', '🪙') }), text: '記一筆分紅' }),
         h('button', { class: 'btn sm', onclick: () => goList({ acc: a.id }), text: '看往來' }))));
   }
   return card;
