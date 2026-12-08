@@ -268,7 +268,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 
 /* ---------- tab bar & add button ---------- */
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;padding:0 6px var(--safe-b);
-  background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(18px);backdrop-filter:saturate(1.4) blur(18px);border-top:1px solid var(--hair)}
+  background:var(--surface);border-top:1px solid var(--hair)}
 #tabs button{flex:1;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--ink-2)}
 #tabs button svg{width:24px;height:24px;transition:transform .2s}
 #tabs button.on{color:var(--ink);font-weight:650}
@@ -321,7 +321,8 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .donut .c-lbl{font-size:12.5px;font-weight:600;fill:var(--ink)}
 .donut .c-pct{font-family:var(--num);font-size:12px;fill:var(--ink-2)}
 .legend-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 0;border-top:1px solid var(--hair);text-align:left}
-.legend-row .em{font-size:18px;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
+.legend-row .em{font-size:18px;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.legend-row .em .cg{color:#fff;--cg-fill:rgba(255,255,255,.28);--surface:transparent}
 .legend-row .lg-bar{height:4px;border-radius:2px;background:var(--surface-2);margin-top:5px;overflow:hidden}
 .legend-row .lg-bar i{display:block;height:100%;border-radius:2px}
 .legend-row .pc{width:52px;text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums;flex:none}
@@ -1070,6 +1071,23 @@ function renderTabs() {
     onclick: () => { U.tab = k; U.page = null; U.select = null; render(); $('#view').scrollTop = 0; }
   }, h('span', { class: 'ti-wrap' }, icon(ic)), h('span', { text: label }))));
 }
+/* iOS 主畫面 App 的已知問題：鍵盤收起後畫面高度沒恢復，下面多一條黑帶、分頁列浮起來。
+   鍵盤收起後若高度比之前小，就讓整個畫面重排一次，iOS 會重新量高度 */
+(() => {
+  const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (!standalone) return;
+  let maxH = innerHeight, portrait = innerHeight > innerWidth;
+  addEventListener('resize', () => { const p = innerHeight > innerWidth; if (p !== portrait) { portrait = p; maxH = innerHeight; } else maxH = Math.max(maxH, innerHeight); });
+  const typing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'file'; };
+  const heal = () => {
+    if (typing() || maxH - innerHeight <= 4) return;
+    const keep = [...document.querySelectorAll('#view, .sheet-body, .ed-scroll')].map(el => [el, el.scrollTop]);
+    document.body.style.display = 'none'; void document.body.offsetHeight; document.body.style.display = '';
+    keep.forEach(([el, y]) => { el.scrollTop = y; });
+  };
+  document.addEventListener('focusout', e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) setTimeout(heal, 160); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(heal, 250); });
+})();
 $('#view').addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', $('#view').scrollTop > 4), { passive: true });
 
 /* ============ render ============ */
@@ -1540,7 +1558,7 @@ function donutCard(map, label, kind) {
   for (const x of slices) {
     const pc = (x.v / total * 100).toFixed(1) + '%';
     card.append(h('button', { class: 'legend-row', onclick: x.c ? () => goList({ scope: x.c.scope, cat: x.id }) : null, style: x.c ? null : { cursor: 'default' } },
-      h('span', { class: 'em', style: { background: `color-mix(in srgb, ${x.color} 16%, transparent)` } }, x.c ? catGlyph(x.c) : '…'),
+      h('span', { class: 'em', style: { background: x.color } }, x.c ? catGlyph(x.c) : '…'),
       h('span', { class: 'grow', style: { minWidth: 0 } }, h('div', { class: 'ellip', text: x.c ? x.c.name + (U.chartScope === 'all' ? `（${SCOPE[x.c.scope]}）` : '') : `其他 ${x.n} 項` }),
         h('div', { class: 'lg-bar' }, h('i', { style: { width: Math.max(2, x.v / top * 100) + '%', background: x.color } })),
         (() => { const bud = x.c && kind === 'expense' && U.period.mode === 'month' ? +(S.budgets.cat[x.id] || 0) : 0; return bud ? h('div', { class: 'small ' + (x.v > bud ? 'alert' : 'muted'), text: x.v > bud ? `超過預算 ${money(x.v - bud)}` : `預算 ${money(bud)}，還剩 ${money(bud - x.v)}` }) : null; })()),
