@@ -41,9 +41,15 @@
   --biz:#338ced;--per:#e76624;--biz-wash:rgba(51,140,237,.18);--per-wash:rgba(231,102,36,.2);
   --red:#FF6B6B;--red-bar:#F0555A;--green:#4CD07D;--green-bar:#38B96A;
   --danger:#eb6263;--alert:#F5B03A;--alert-bar:#E8A21A;--band:#141A30;--band-2:#1C2547;
-  --accent-ink:#10131A;--warn:#fbb315;
+  --accent-ink:#10131A;--warn:#fbb315;--cg-ink:#8DBBF5;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+.cg{display:inline-flex;width:1.15em;height:1.15em;vertical-align:-.2em;color:var(--cg-ink,#173E8C);--cg-fill:var(--biz-wash)}
+.cg svg{width:100%;height:100%;display:block}
+.icon-pick{display:flex;gap:8px;flex-wrap:wrap}
+.icon-pick .ip{width:46px;height:46px;border-radius:12px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:24px;border:2px solid transparent}
+.icon-pick .ip.on{border-color:var(--biz);background:var(--biz-wash)}
+.icon-pick .ip-e{font-size:22px}
 html,body{margin:0;background:var(--paper);color:var(--ink);
   font:15px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
   -webkit-text-size-adjust:100%;overscroll-behavior:none}
@@ -466,6 +472,36 @@ tr.cur td:first-child{font-weight:700}
 /* ============ helpers ============ */
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
+/* 自己畫的類別圖示（賣貨管道）；沒有的類別照舊用 emoji */
+const CG_F = 'var(--cg-fill, rgba(37,125,224,.16))';
+const CAT_ICONS = {
+  // 卡拍拍：一張卡牌＋拍賣槌
+  kpp: `<rect x="2.8" y="6.6" width="10.4" height="14.2" rx="2" transform="rotate(-8 8 13.7)" fill="${CG_F}"/>
+        <path d="M8.2 11.2l1.6 2.6-1.6 2.6-1.6-2.6z"/>
+        <g transform="translate(15.6 6.4) rotate(-45)"><rect x="-4.2" y="-1.9" width="8.4" height="3.8" rx="1.1" fill="var(--surface,#fff)"/><path d="M0 1.9v6.6"/></g>
+        <path d="M15.2 21h6"/>`,
+  // 轉交：包裹＋從一邊交到另一邊的箭頭
+  handoff: `<path d="M3.5 9.5c2.5-5 14.5-5 17 0"/><path d="M20.5 9.5l.3-3.4M20.5 9.5l-3.3-.8"/>
+        <rect x="7" y="11.5" width="10" height="8.5" rx="1.6" fill="${CG_F}"/><path d="M12 11.5v3.4M10.4 11.5h3.2"/>`,
+  // 面交：兩個人碰面
+  meet: `<circle cx="7.5" cy="7.5" r="2.7" fill="${CG_F}"/><circle cx="16.5" cy="7.5" r="2.7" fill="${CG_F}"/>
+        <path d="M2.8 19.5v-1.2a4.7 4.7 0 0 1 9.4 0v1.2M11.8 19.5v-1.2a4.7 4.7 0 0 1 9.4 0v1.2"/>`,
+  // 賣貨便：便利商店店面＋包裹
+  myship: `<path d="M4.5 10.2V20h9"/><path d="M19.5 10.2V12"/>
+        <path d="M3.2 10.2l1.6-5.2h14.4l1.6 5.2z" fill="${CG_F}"/><path d="M8 10.2V5M12 10.2V5M16 10.2V5"/>
+        <path d="M7.4 20v-4.6h3.2V20"/>
+        <rect x="13.4" y="14" width="7.6" height="6.4" rx="1.2" fill="var(--surface,#fff)"/><path d="M17.2 14v2.4"/>`,
+  // 匯款後店到店：先匯款（錢幣）再寄到店
+  c2c: `<circle cx="7.2" cy="7.2" r="4.4" fill="${CG_F}"/><path d="M8.6 5.6c-.4-.5-1-.7-1.6-.7-.9 0-1.6.5-1.6 1.2 0 1.6 3.4.8 3.4 2.4 0 .7-.7 1.2-1.7 1.2-.7 0-1.3-.3-1.7-.8M7.1 4.2v.7M7.1 9.9v.7"/>
+        <path d="M11.8 4.6c3.6.2 5.8 2 6.4 5"/><path d="M18.2 9.6l1.2-2.6M18.2 9.6l-2.6-1"/>
+        <path d="M12.6 15.2l1-3.4h7.2l1 3.4z" fill="${CG_F}"/><path d="M13.4 15.2V21h6.8v-5.8"/><path d="M15.6 21v-2.8h2.4V21"/>`,
+};
+const catSVG = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_ICONS[k]}</svg>`;
+const CAT_ICON_NAMES = { kpp: '卡拍拍', handoff: '轉交', meet: '面交', myship: '賣貨便', c2c: '匯款後店到店' };
+function catGlyph(c, fallback = '❔') {
+  if (c && c.icon && CAT_ICONS[c.icon]) { const g = document.createElement('span'); g.className = 'cg'; g.innerHTML = catSVG(c.icon); return g; }
+  return document.createTextNode(c ? c.emoji : fallback);
+}
 function build(el, a, kids) {
   for (const [k, v] of Object.entries(a || {})) {
     if (v == null || v === false) continue;
@@ -535,6 +571,7 @@ function defaultRules() {
 }
 const DEFAULT_LINES = () => [{ id: 'cards', name: '卡牌', emoji: '🃏' }, { id: 'plakoro', name: 'PLAKORO', emoji: '🎲' }];
 const BIZ_EXTRA = [['expense', '🖨️', '3D列印耗材'], ['expense', '🛠️', '設備工具'], ['expense', '🔍', '樣品研究'], ['income', '🏪', '賣貨便']];
+const CHANNEL_ICON = { '卡拍拍': 'kpp', '轉交': 'handoff', '面交': 'meet', '賣貨便': 'myship', '匯款後店到店': 'c2c' };
 function defaultState() {
   let o = 0;
   const acc = (name, type) => ({ id: uid(), name, type, initial: 0, order: o++, archived: false, closeDay: null, exclude: false, owner: 'per' });
@@ -542,7 +579,8 @@ function defaultState() {
   const categories = [];
   const add = (scope, kind, list) => list.forEach(([emoji, name], i) => categories.push({ id: uid(), scope, kind, emoji, name, order: i, archived: false }));
   add('biz', 'expense', [['📦', '進貨'], ['🚚', '運費'], ['🧾', '手續費'], ['🛍️', '包材耗材'], ['🖨️', '3D列印耗材'], ['🛠️', '設備工具'], ['🔍', '樣品研究'], ['✈️', '補貨旅費'], ['🧩', '其他成本']]);
-  add('biz', 'income', [['🃏', '卡拍拍'], ['🏪', '賣貨便'], ['🤝', '面交'], ['🛒', '露天'], ['💰', '其他收入']]);
+  add('biz', 'income', [['🃏', '卡拍拍'], ['🤲', '轉交'], ['🤝', '面交'], ['🏪', '賣貨便'], ['🏬', '匯款後店到店'], ['💰', '其他收入']]);
+  categories.forEach(c => { if (c.scope === 'biz' && c.kind === 'income') c.icon = CHANNEL_ICON[c.name]; });
   add('per', 'expense', [['🍱', '餐飲'], ['🚌', '交通'], ['🧴', '日用品'], ['🎮', '娛樂'], ['🎴', '收藏'], ['🏠', '居住'], ['📱', '電信網路'], ['👕', '服飾'], ['📚', '學業'], ['💊', '醫療'], ['🎁', '人情'], ['🧩', '其他']]);
   add('per', 'income', [['💼', '薪資'], ['🎓', '獎助學金'], ['📈', '投資收益'], ['🧧', '其他收入']]);
   return {
@@ -585,6 +623,17 @@ function migrate(s) {
     for (const hd of s.holdings || []) if (hd.dca && hd.dca.fee === 1) hd.dca.fee = 0;
     for (const hd of s.holdings || []) if (hd.dca) delete hd.dca.px;
     s.settings.dcaFee0 = true;
+  }
+  if (s.settings && !s.settings.chan2) {   // 賣貨管道：卡拍拍、轉交、面交、賣貨便、匯款後店到店（沒有露天）
+    const inc = () => (s.categories || []).filter(c => c.scope === 'biz' && c.kind === 'income');
+    const used = id => (s.txns || []).some(t => t.cat === id) || (s.recurring || []).some(r => r.cat === id);
+    for (const c of inc()) if (c.name === '露天' && !used(c.id)) c.archived = true;
+    for (const [name, emoji] of [['轉交', '🤲'], ['匯款後店到店', '🏬']])
+      if (!inc().some(c => c.name === name)) s.categories.push({ id: uid(), scope: 'biz', kind: 'income', emoji, name, order: 0, archived: false });
+    const want = ['卡拍拍', '轉交', '面交', '賣貨便', '匯款後店到店'];
+    const list = inc().sort((a, b) => (want.indexOf(a.name) + 1 || 99) - (want.indexOf(b.name) + 1 || 99) || a.order - b.order);
+    list.forEach((c, i) => { c.order = i; if (CHANNEL_ICON[c.name] && !c.icon) c.icon = CHANNEL_ICON[c.name]; });
+    s.settings.chan2 = true;
   }
   if (s.settings && !s.settings.venSep) {
     const vrec = new Map((s.recurring || []).filter(r => r.ven).map(r => [r.id, r.ven]));
@@ -934,7 +983,7 @@ function catBars(map, scope, kind, o = {}) {
     const track = h('div', { class: 'track' }, h('div', { class: 'fill ' + (kind === 'income' ? 'inc' : 'exp'), style: { width: (v / scaleMax * 100) + '%' } }));
     if (bud) track.append(h('div', { class: 'budget-mark', style: { left: `calc(${bud / scaleMax * 100}% - 1px)` }, title: '預算' }));
     box.append(h('button', { class: 'bar-row', onclick: () => goList({ scope, cat: id }) },
-      h('span', { class: 'bar-name' }, h('span', { text: c ? c.emoji : '❔' }), h('span', { text: c ? c.name : '（已刪除）' })),
+      h('span', { class: 'bar-name' }, h('span', {}, catGlyph(c)), h('span', { text: c ? c.name : '（已刪除）' })),
       track,
       h('span', { class: 'bar-val' + (bud && v > bud ? ' over' : '') }, money(v), bud ? h('small', { text: '預算 ' + money(bud) }) : null)));
   }
@@ -1491,7 +1540,7 @@ function donutCard(map, label, kind) {
   for (const x of slices) {
     const pc = (x.v / total * 100).toFixed(1) + '%';
     card.append(h('button', { class: 'legend-row', onclick: x.c ? () => goList({ scope: x.c.scope, cat: x.id }) : null, style: x.c ? null : { cursor: 'default' } },
-      h('span', { class: 'em', style: { background: `color-mix(in srgb, ${x.color} 16%, transparent)` }, text: x.c ? x.c.emoji : '…' }),
+      h('span', { class: 'em', style: { background: `color-mix(in srgb, ${x.color} 16%, transparent)` } }, x.c ? catGlyph(x.c) : '…'),
       h('span', { class: 'grow', style: { minWidth: 0 } }, h('div', { class: 'ellip', text: x.c ? x.c.name + (U.chartScope === 'all' ? `（${SCOPE[x.c.scope]}）` : '') : `其他 ${x.n} 項` }),
         h('div', { class: 'lg-bar' }, h('i', { style: { width: Math.max(2, x.v / top * 100) + '%', background: x.color } })),
         (() => { const bud = x.c && kind === 'expense' && U.period.mode === 'month' ? +(S.budgets.cat[x.id] || 0) : 0; return bud ? h('div', { class: 'small ' + (x.v > bud ? 'alert' : 'muted'), text: x.v > bud ? `超過預算 ${money(x.v - bud)}` : `預算 ${money(bud)}，還剩 ${money(bud - x.v)}` }) : null; })()),
@@ -1546,7 +1595,7 @@ function txnRow(t, o = {}) {
     }
   },
     sel ? h('span', { class: 'chk' + (sel.has(t.id) ? ' on' : ''), text: sel.has(t.id) ? '✓' : '' }) : null,
-    h('span', { class: 'ic ' + (scope === 'tr' ? '' : scope), text: t.type === 'transfer' ? '🔁' : (c ? c.emoji : '❔') }),
+    h('span', { class: 'ic ' + (scope === 'tr' ? '' : scope) }, t.type === 'transfer' ? '🔁' : catGlyph(c)),
     h('span', { class: 'grow' },
       h('div', { class: 'ellip' }, title, t.rec ? h('span', { class: 'muted small', text: ' ↻' }) : null, t.photos && t.photos.length ? h('span', { class: 'muted small', text: ` 📎${t.photos.length}` }) : null),
       h('div', { class: 'sub' },
@@ -1629,7 +1678,7 @@ function pickCategory(onPick, scopeOnly, both) {
     const cats = sortedCats(s, k);
     if (!cats.length) continue;
     body.append(h('div', { class: 'lbl' }, h('span', { class: 'dot ' + s, style: { marginRight: '6px' } }), `${SCOPE[s]}・${KIND[k]}`));
-    body.append(h('div', { class: 'cats' }, cats.map(c => h('button', { class: 'cat', onclick: () => { closeSheet(); onPick(c.id); } }, h('span', { class: 'e', text: c.emoji }), h('span', { class: 'nm', text: c.name })))));
+    body.append(h('div', { class: 'cats' }, cats.map(c => h('button', { class: 'cat', onclick: () => { closeSheet(); onPick(c.id); } }, h('span', { class: 'e' }, catGlyph(c)), h('span', { class: 'nm', text: c.name })))));
   }
   openSheet(both ? '改成哪個類別？' : '選擇類別', body);
 }
@@ -1819,7 +1868,7 @@ function openEditor(t0, preset = {}) {
       if (tab === 'freq' && st.cat && !cats.some(c => c.id === st.cat)) { const c = catMap.get(st.cat); if (c) cats.push(c); }
       if (useFreq) scroll.append(h('div', { class: 'cat-tabs' }, seg([['freq', '常用'], ['all', `全部 ${all.length}`]], tab, v => { S.settings.catTab = v; save(); draw(); })));
       scroll.append(h('div', { class: 'cats' },
-        cats.map(c => h('button', { class: 'cat' + (st.cat === c.id ? ' on ' + st.scope : ''), type: 'button', onclick: () => { st.cat = c.id; draw(); } }, h('span', { class: 'e', text: c.emoji }), h('span', { class: 'nm', text: c.name }))),
+        cats.map(c => h('button', { class: 'cat' + (st.cat === c.id ? ' on ' + st.scope : ''), type: 'button', onclick: () => { st.cat = c.id; draw(); } }, h('span', { class: 'e' }, catGlyph(c)), h('span', { class: 'nm', text: c.name }))),
         h('button', { class: 'cat', type: 'button', onclick: () => {
           const name = (prompt(`新增「${SCOPE[st.scope]}・${KIND[st.type]}」類別名稱`) || '').trim();
           if (!name) return;
@@ -2216,7 +2265,7 @@ function annualRow(a) {
   const y = +todayStr().slice(0, 4);
   const status = (a.lastYear || 0) >= y && nx.startsWith(String(y + 1)) ? `今年已付，下次 ${nx.slice(0, 4)}/${+nx.slice(5, 7)}/${+nx.slice(8)}` : `${+nx.slice(5, 7)}/${+nx.slice(8)} 到期，還有 ${dd} 天`;
   return h('button', { class: 'li', onclick: () => editAnnual(a) },
-    h('span', { class: 'tile', style: { background: `var(--${c ? c.scope : 'per'}-wash)` }, text: c ? c.emoji : '🗓️' }),
+    h('span', { class: 'tile', style: { background: `var(--${c ? c.scope : 'per'}-wash)` } }, catGlyph(c, '🗓️')),
     h('span', { class: 'grow' },
       h('div', { class: 'ellip', text: a.name + (a.active ? '' : '（已停用）') }),
       h('div', { class: 'small muted ellip', text: (everyOf(a) > 1 ? `每 ${everyOf(a)} 年，` : '') + status + (a.auto ? '，自動記帳' : '，只提醒') })),
@@ -3029,7 +3078,7 @@ function viewCategories() {
   const cats = sortedCats(scope, kind, true);
   const count = id => S.txns.filter(t => t.cat === id).length;
   wrap.append(h('div', { class: 'list' }, cats.length ? cats.map((c, i) => h('div', { class: 'li' },
-    h('span', { style: { fontSize: '20px' }, text: c.emoji }),
+    h('span', { style: { fontSize: '20px' } }, catGlyph(c)),
     h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editCategory(c) },
       h('div', { text: c.name + (c.archived ? '（已封存）' : '') }), h('div', { class: 'small muted', text: `${count(c.id)} 筆` })),
     h('button', { class: 'icon-btn', 'aria-label': '上移', onclick: () => { swapOrder(cats, i, i - 1); save(); render({ keep: true }); }, text: '↑' }),
@@ -3042,6 +3091,12 @@ function editCategory(c, scope, kind) {
   const isNew = !c;
   const body = h('div');
   const emoji = h('input', { value: c ? c.emoji : '🏷️', maxlength: 4, style: { fontSize: '22px', textAlign: 'center' } });
+  let icon = c && c.icon && CAT_ICONS[c.icon] ? c.icon : null;
+  const iconRow = h('div', { class: 'icon-pick' });
+  const drawIcons = () => iconRow.replaceChildren(
+    h('button', { type: 'button', class: 'ip' + (!icon ? ' on' : ''), 'aria-label': '用 emoji', onclick: () => { icon = null; drawIcons(); } }, h('span', { class: 'ip-e', text: emoji.value.trim() || '🏷️' })),
+    ...Object.keys(CAT_ICONS).map(k => h('button', { type: 'button', class: 'ip' + (icon === k ? ' on' : ''), 'aria-label': CAT_ICON_NAMES[k], title: CAT_ICON_NAMES[k], onclick: () => { icon = k; drawIcons(); } }, catGlyph({ icon: k }))));
+  drawIcons(); emoji.addEventListener('input', drawIcons);
   const name = h('input', { value: c ? c.name : '' });
   const where = h('select', {}, [['biz-expense', '工作室・支出'], ['biz-income', '工作室・收入'], ['per-expense', '個人・支出'], ['per-income', '個人・收入']].map(([v, l]) => h('option', { value: v, selected: v === (c ? c.scope + '-' + c.kind : scope + '-' + kind) ? true : null, text: l })));
   const n = c ? S.txns.filter(t => t.cat === c.id).length : 0;
@@ -3053,6 +3108,7 @@ function editCategory(c, scope, kind) {
   const arch = h('input', { type: 'checkbox', checked: c ? c.archived : false });
   body.append(
     h('div', { class: 'fgrid', style: { gridTemplateColumns: '72px 1fr' } }, h('label', { class: 'field' }, h('span', { text: '圖示' }), emoji), h('label', { class: 'field' }, h('span', { text: '名稱' }), name)),
+    h('div', { class: 'field' }, h('span', { text: '或用畫好的賣貨管道圖示' }), iconRow),
     h('label', { class: 'field' }, h('span', { text: '歸屬' }), where),
     c ? h('label', { class: 'field' }, h('span', { text: `合併到另一個類別（這個類別的 ${n} 筆會移過去，然後刪除這個類別）` }), merge) : null,
     c ? h('label', { class: 'li', style: { padding: '8px 0' } }, arch, h('span', { class: 'grow', text: '封存（記帳時不顯示，舊記錄保留）' })) : null,
@@ -3071,8 +3127,8 @@ function editCategory(c, scope, kind) {
         }
         if (c && k !== c.kind && n) return toast('有記錄的類別不能在收入和支出之間互換');
         if (c && s !== c.scope && n && !confirm(`「${nm}」的 ${n} 筆記錄會一起改成${SCOPE[s]}，確定？`)) return;
-        if (isNew) S.categories.push({ id: uid(), scope: s, kind: k, emoji: emoji.value.trim() || '🏷️', name: nm, order: sortedCats(s, k, true).length, archived: false });
-        else Object.assign(c, { scope: s, kind: k, emoji: emoji.value.trim() || '🏷️', name: nm, archived: arch.checked });
+        if (isNew) S.categories.push(Object.assign({ id: uid(), scope: s, kind: k, emoji: emoji.value.trim() || '🏷️', name: nm, order: sortedCats(s, k, true).length, archived: false }, icon ? { icon } : {}));
+        else { Object.assign(c, { scope: s, kind: k, emoji: emoji.value.trim() || '🏷️', name: nm, archived: arch.checked }); if (icon) c.icon = icon; else delete c.icon; }
         save(); closeSheet(); render({ keep: true }); toast('已儲存');
       }, text: '儲存' }),
       c ? h('button', { class: 'btn danger', onclick: () => {
@@ -3110,7 +3166,7 @@ function viewBudget() {
   for (const s of ['per', 'biz']) {
     wrap.append(h('div', { class: 'li-label' }, h('span', { class: 'dot ' + s, style: { marginRight: '6px' } }), `${SCOPE[s]}各類別每月預算`));
     wrap.append(h('div', { class: 'list' }, sortedCats(s, 'expense').map(c => h('label', { class: 'li' },
-      h('span', { text: c.emoji }), h('span', { class: 'grow', text: c.name }),
+      h('span', {}, catGlyph(c)), h('span', { class: 'grow', text: c.name }),
       h('span', { style: { width: '120px' } }, num(S.budgets.cat[c.id], v => { if (v) S.budgets.cat[c.id] = v; else delete S.budgets.cat[c.id]; }))))));
   }
   wrap.append(h('p', { class: 'note small', text: '設了類別預算，圖表分析的支出清單會列出預算，超過會變紅字。' }));
@@ -3129,7 +3185,7 @@ function editCustomBudget(cb) {
       h('div', { class: 'ed-top' }, seg([['exclude', '排除勾選的類別'], ['include', '只算勾選的類別']], st.mode, v => { st.mode = v; draw(); }, 'wide')),
       h('div', { class: 'list' }, sortedCats(st.scope, 'expense').map(c => h('label', { class: 'li' },
         h('input', { type: 'checkbox', checked: st.cats.includes(c.id), onchange: e => { st.cats = e.target.checked ? [...st.cats, c.id] : st.cats.filter(x => x !== c.id); } }),
-        h('span', { text: c.emoji }), h('span', { class: 'grow', text: c.name })))),
+        h('span', {}, catGlyph(c)), h('span', { class: 'grow', text: c.name })))),
       h('div', { class: 'row-btns', style: { marginTop: '12px' } },
         h('button', { class: 'btn primary', onclick: () => {
           if (!st.name.trim()) return toast('請輸入名稱'); if (!(st.amount > 0)) return toast('請輸入金額');
@@ -3173,7 +3229,7 @@ function viewRecurring() {
   else wrap.append(h('div', { class: 'list' }, S.recurring.map(r => {
     const c = catMap.get(r.cat);
     return h('button', { class: 'li', onclick: () => editRecurring(r) },
-      h('span', { text: r.type === 'transfer' ? '🔁' : (c ? c.emoji : '❔') }),
+      h('span', {}, r.type === 'transfer' ? '🔁' : catGlyph(c)),
       h('span', { class: 'grow' },
         h('div', { text: `${r.type === 'transfer' ? '轉帳' : (c ? c.name : '?')} ${money(r.amount)}${r.note ? '，' + r.note : ''}` }),
         h('div', { class: 'small muted', text: `${FREQ[r.freq]}，${r.active ? '下次 ' + r.next + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
