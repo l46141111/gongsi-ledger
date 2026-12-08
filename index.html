@@ -297,8 +297,10 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .filtered{font-size:12.5px;color:var(--ink-2);padding:2px 4px 0}
 .filtered b{font-family:var(--num);color:var(--ink);font-variant-numeric:tabular-nums}
 .acc-card{padding:0;overflow:hidden}
-.acc-card-head{display:flex;justify-content:space-between;align-items:center;padding:9px 16px;background:var(--surface-2);font-size:13px;color:var(--ink-2)}
-.acc-card-head .num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.acc-card-head{display:flex;justify-content:space-between;align-items:baseline;padding:12px 16px 10px;background:var(--surface-2);border-bottom:1px solid var(--hair)}
+.acc-card-head>span:first-child{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:.5px}
+.acc-card-head .num{font-family:var(--num);font-variant-numeric:tabular-nums;font-size:15px;font-weight:700;color:var(--ink)}
+.acc-card-head .num small{font-family:inherit;font-size:12px;font-weight:500;color:var(--ink-2);margin-right:4px}
 .acc-card .acc-row{padding:11px 16px}
 .acc-card .acc-row:first-of-type{border-top:0}
 .acc-manage{padding:10px 0;border-top:1px solid var(--hair)}
@@ -1227,12 +1229,18 @@ function heroHand(sum, p) {
 }
 /* ---- 公私往來: how much studio money is sitting in personal accounts ---- */
 const ownerOf = id => { const a = accMap.get(id); return a && a.owner === 'biz' ? 'biz' : 'per'; };
+/* 公司帳戶（例如元大）也會用來付個人的錢（定期定額、房租），所以只算三種：
+   工作室收入進了個人帳戶、用個人的錢付工作室支出、個人帳戶和公司帳戶之間的轉帳（可以標成「不算」）。
+   公司帳戶裡的個人收支、投資項目另計的錢都不算。從上次結算（歸零）之後開始算。 */
+const settleZero = () => S.settings.settleZero || { date: addDays(S.settings.settleFrom || '0000-01-01', -1), created: 9e15 };
+const afterZero = (t, z) => t.date > z.date || (t.date === z.date && (t.created || 0) > z.created);
 function settlement() {
-  const from = S.settings.settleFrom || '0000-00-00';
-  const r = { bizInPer: 0, bizOutPer: 0, perOutBiz: 0, perInBiz: 0, toBiz: 0, toPer: 0, perAcc: new Map() };
+  const z = settleZero();
+  const r = { bizInPer: 0, bizOutPer: 0, perOutBiz: 0, perInBiz: 0, toBiz: 0, toPer: 0, perAcc: new Map(), zero: z };
   for (const t of S.txns) {
-    if (t.date < from) continue;
+    if (!afterZero(t, z) || sepOf(t)) continue;
     if (t.type === 'transfer') {
+      if (t.noSettle) continue;
       const a = ownerOf(t.acc), b = ownerOf(t.to);
       if (a === 'per' && b === 'biz') r.toBiz += t.amount; else if (a === 'biz' && b === 'per') r.toPer += t.amount;
       continue;
@@ -1241,12 +1249,20 @@ function settlement() {
     if (sc === 'biz' && ow === 'per') {
       if (t.type === 'income') { r.bizInPer += t.amount; r.perAcc.set(t.acc, (r.perAcc.get(t.acc) || 0) + t.amount); }
       else r.bizOutPer += t.amount;
-    } else if (sc === 'per' && ow === 'biz') {
-      if (t.type === 'expense') r.perOutBiz += t.amount; else r.perInBiz += t.amount;
     }
   }
-  r.due = r2(r.bizInPer - r.bizOutPer + r.perOutBiz - r.perInBiz - r.toBiz + r.toPer);
+  r.due = r2(r.bizInPer - r.bizOutPer - r.toBiz + r.toPer);
   return r;
+}
+function autoSettleZero() {   // 第一次設了公司帳戶：從最近一次結算轉帳之後開始算
+  if (S.settings.settleZero || S.settings.settle2 || !S.accounts.some(a => a.owner === 'biz' && !a.archived)) return;
+  const t = lastSettleTransfer();
+  if (t) S.settings.settleZero = { date: t.date, created: 9e15, tx: t.id };
+  S.settings.settle2 = true; save();
+}
+function lastSettleTransfer() {   // 最近一筆「個人帳戶 → 公司帳戶」的轉帳，當作上次結算
+  return S.txns.filter(t => t.type === 'transfer' && !t.noSettle && !sepOf(t) && ownerOf(t.acc) === 'per' && ownerOf(t.to) === 'biz' && t.date <= todayStr())
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0))[0] || null;
 }
 function recordSettle(r) {
   const bizAcc = liveAccounts().find(a => a.owner === 'biz');
@@ -1281,14 +1297,14 @@ function openSettlement() {
   const r = settlement();
   const signed = (v, sign) => S.settings.hide ? '••••' : (sign > 0 ? '+' : '−') + money(Math.abs(v));
   const rows = [
-    ['工作室收入進了個人帳戶', r.bizInPer, 1, '卡拍拍撥款、面交收現金這類'],
+    ['工作室收入進了個人帳戶', r.bizInPer, 1, '卡拍拍撥款進中信、面交收現金這類'],
     ['用個人的錢付工作室支出', r.bizOutPer, -1, '你先墊的，公司要還你'],
-    ['用公司帳戶付個人花費', r.perOutBiz, 1, '要補回公司'],
-    ['個人收入進了公司帳戶', r.perInBiz, -1, ''],
     ['已經從個人轉進公司帳', r.toBiz, -1, ''],
-    ['從公司帳轉回個人', r.toPer, 1, '']
+    ['從公司帳轉回個人', r.toPer, 1, '例如公司帳幫你繳工作室的卡費']
   ].filter(x => Math.abs(x[1]) > 0.005);
-  const from = h('input', { type: 'date', value: S.settings.settleFrom || '', onchange: e => { S.settings.settleFrom = e.target.value || ''; save(); closeSheet(); render({ keep: true }); openSettlement(); } });
+  const z = r.zero, zd = z.date > '0001' ? `${z.date.slice(0, 4)}/${+z.date.slice(5, 7)}/${+z.date.slice(8)}` : '';
+  const zt = z.tx ? S.txns.find(t => t.id === z.tx) : null;
+  const from = h('input', { type: 'date', value: z.date > '0001' ? z.date : '', onchange: e => { S.settings.settleZero = e.target.value ? { date: e.target.value, created: 9e15 } : null; save(); closeSheet(); render({ keep: true }); openSettlement(); } });
   openSheet('公私往來', h('div', {},
     h('div', { style: { textAlign: 'center', padding: '6px 0 10px' } },
       h('div', { class: 'muted small', text: r.due >= 0 ? '還要轉入公司帳' : '公司帳要還你' }),
@@ -1297,8 +1313,13 @@ function openSettlement() {
       h('span', { class: 'grow' }, h('div', { text: label }), hint ? h('div', { class: 'small muted', text: hint }) : null),
       h('span', { class: 'acc-bal', text: signed(v, sign) }))))
       : h('p', { class: 'note', text: '起算日之後還沒有需要對帳的記錄。' }),
-    h('div', { class: 'acc-row' }, h('span', { class: 'grow muted small', text: `公司帳戶：${bizAccs.map(a => a.name).join('、')}` })),
-    h('label', { class: 'field', style: { marginTop: '8px' } }, h('span', { text: '從哪天開始算（累計，不受上面選的月份影響）' }), from),
+    h('div', { class: 'acc-row' }, h('span', { class: 'grow muted small', text: `公司帳戶：${bizAccs.map(a => a.name).join('、')}。公司帳戶裡的個人收支（定期定額、房租這類）不算。` })),
+    zt ? h('p', { class: 'note small', style: { margin: '8px 0 0' }, text: `依 ${zd} ${accName(zt.acc)} → ${accName(zt.to)} ${money(zt.amount)} 這筆結算歸零，這天之後的才算。` }) : null,
+    h('label', { class: 'field', style: { marginTop: '8px' } }, h('span', { text: `上次結算到哪天（這天之後的才算）${zd ? '' : '：還沒設定'}` }), from),
+    h('button', { class: 'btn block', style: { marginTop: '4px' }, onclick: () => {
+      if (!confirm('把公私往來歸零？到目前為止記的都算已經結清，之後的才開始算。')) return;
+      S.settings.settleZero = { date: todayStr(), created: Date.now() }; save(); closeSheet(); render({ keep: true }); openSettlement(); toast('已歸零');
+    }, text: '現在歸零（已經結清了）' }),
     Math.abs(r.due) > 0.005 ? h('button', { class: 'btn primary block', onclick: () => { closeSheet(); recordSettle(r); }, text: r.due > 0 ? '記一筆轉入公司帳' : '記一筆公司還我' }) : null));
 }
 /* in-app reminders: credit-card due dates and upcoming recurring items */
@@ -1480,7 +1501,7 @@ function viewWallet() {
     if (!accs.length) continue;
     const sub = accs.filter(a => !a.exclude).reduce((sm, a) => sm + (bal.get(a.id) || 0), 0);
     wrap.append(h('section', { class: 'card acc-card' },
-      h('div', { class: 'acc-card-head' }, h('span', { text: ACC_GROUP[k] || k }), h('span', { class: 'num', text: `${sub < 0 ? '負債' : '資產'} ${money(Math.abs(sub))}` })),
+      h('div', { class: 'acc-card-head' }, h('span', { text: ACC_GROUP[k] || k }), h('span', { class: 'num' + (sub < 0 ? ' neg' : '') }, h('small', { text: sub < 0 ? '負債' : '資產' }), money(Math.abs(sub)))),
       accs.map(a => accRow(a, bal))));
   }
   wrap.append(h('div', { class: 'row-btns' },
@@ -1734,6 +1755,7 @@ function openEditor(t0, preset = {}) {
   st.scope = src && src.type !== 'transfer' ? scopeOf(src) : (preset.scope || (U.tab === 'home' && (U.f.scope === 'biz' || U.f.scope === 'per') ? U.f.scope : S.settings.lastScope || 'per'));
   st.rep = 'none';
   st.ven = src ? (src.ven || null) : (preset.ven || null);
+  st.noSettle = !!(src && src.noSettle);
   st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
   let photos = t0 && t0.photos ? t0.photos.slice() : [];
   const added = [], removed = [];
@@ -1897,6 +1919,11 @@ function openEditor(t0, preset = {}) {
       const sel = (label, id, which) => { const a = accMap.get(id); return h('button', { class: 'tr-sel', type: 'button', onclick: () => openAccPick(which) }, h('small', { text: label }), h('b', { class: 'ellip', text: a ? `${ACC_EMOJI[a.type]} ${a.name}` : '選擇帳戶' })); };
       scroll.append(h('div', { class: 'tr-row' }, sel('從（轉出）', st.acc, 'acc'), h('span', { class: 'tr-arrow', 'aria-hidden': 'true', text: '→' }), sel('到（轉入）', st.to, 'to')));
       scroll.append(h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: '存現金、繳卡費、買股票、帳戶互轉都記轉帳，不會算進收入或支出。' }));
+      if (st.acc && st.to && ownerOf(st.acc) !== ownerOf(st.to) && !isVenAcc(st.acc) && !isVenAcc(st.to)) scroll.append(h('div', { class: 'line-pick' },
+        h('span', { class: 'lbl-inline', text: '公私往來' }),
+        h('div', { class: 'accs' },
+          h('button', { class: 'chip' + (!st.noSettle ? ' on' : ''), type: 'button', onclick: () => { st.noSettle = false; draw(); } }, '算（結算、公司還我）'),
+          h('button', { class: 'chip' + (st.noSettle ? ' on' : ''), type: 'button', onclick: () => { st.noSettle = true; draw(); } }, '不算（自己的錢搬家）'))));
     }
     if (dcaBox) scroll.append(dcaBox);
     scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
@@ -1936,6 +1963,7 @@ function openEditor(t0, preset = {}) {
     if (photos.length) t.photos = photos.slice();
     if (st.type !== 'transfer' && st.scope === 'biz' && st.line) { t.line = st.line; S.settings.lastLine = st.line; }
     if (st.type !== 'transfer' && st.ven && accMap.has(st.ven)) t.ven = st.ven;
+    if (st.type === 'transfer' && st.noSettle) t.noSettle = true;
     if (t0 && t0.hold && t.type === 'expense') {   // 保留定期定額的連結（不然庫存會少算）
       t.hold = t0.hold;
       for (const k of ['dcaPlan', 'sh', 'dcaEst']) if (t0[k] != null) t[k] = t0[k];
@@ -2651,6 +2679,7 @@ function editAccount(a) {
         if (type.value === 'venture') st.ven = { loan: r2(vLoan.value), equity: r2(vEq.value), repay: r2(vRepay.value), interest: r2(vInt.value), start: vStart.value, months: Math.max(0, Math.round(+vMonths.value || 0)), day: Math.max(1, Math.min(28, Math.round(+vDay.value || 5))), payTo: vPay.value };
         else delete st.ven;
         if (isNew) S.accounts.push(st); else { Object.assign(a, st); if (!st.ven) delete a.ven; }
+        reindex(); autoSettleZero();
         const target = isNew ? st : a;
         if (target.type === 'venture') { applyVenture(target); runRecurring(); } else S.recurring = S.recurring.filter(r => r.ven !== target.id);
         save(); closeSheet(); render({ keep: true }); toast('已儲存');
@@ -3325,7 +3354,7 @@ function viewBackup() {
       await idbClear();
       for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) {} }
       photoURLs.clear();
-      S = migrate(st); await flush(); render(); toast('已還原');
+      S = migrate(st); reindex(); autoSettleZero(); await flush(); render(); toast('已還原');
     } catch (err) { toast('還原失敗：' + err.message); }
   } });
   const addIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
@@ -3768,6 +3797,7 @@ async function boot() {
   runRecurring();
   runAnnual();
   if (settleDCA()) save();
+  autoSettleZero();
   render();
   if (S.settings.lock) showLock();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
