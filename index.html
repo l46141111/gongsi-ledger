@@ -492,7 +492,7 @@ tr.cur td:first-child{font-weight:700}
 /* ============ helpers ============ */
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
-const APP_VERSION = '2.10.3';   // 跟 sw.js 的 VERSION 一起改
+const APP_VERSION = '2.11.0';   // 跟 sw.js 的 VERSION 一起改
 /* 自己畫的類別圖示（賣貨管道）；沒有的類別照舊用 emoji */
 const CG_F = 'var(--cg-fill, rgba(37,125,224,.16))';
 const CAT_ICONS = {
@@ -752,7 +752,7 @@ function viewPhoto(id) {
   document.body.append(box);
 }
 let saveT = null, chain = Promise.resolve(), readOnly = false;
-function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); }
+function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); if (CLOUD.ready) cloudSchedule(); }
 /* 每次存檔都先同步寫一份到 localStorage（App 被滑掉也來得及），再寫 IndexedDB；打開時用比較新的那份 */
 function flush() {
   clearTimeout(saveT); saveT = null;
@@ -768,6 +768,7 @@ function flush() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && saveT) flush();
+  if (document.visibilityState === 'hidden' && CLOUD.ready && cloudOn() && (S.savedAt || 0) > (CLOUD.cfg.lastSaved || 0)) cloudUpload();   // 切到背景：馬上上傳
   if (document.visibilityState === 'visible' && S) { reindex(); if (runRecurring() + runAnnual()) render({ keep: true }); autoQuotes(5); checkUpdate(); }
 });
 /* 有新版本時在畫面上方出現「更新」按鈕（不用把 App 整個關掉） */
@@ -1862,6 +1863,11 @@ function calendar(list) {
   }
   return g;
 }
+/* 批次修改：先記下原本的樣子，toast 上給「復原」 */
+function bulkUndo(sel) {
+  const before = new Map(S.txns.filter(t => sel.has(t.id)).map(t => [t.id, JSON.parse(JSON.stringify(t))]));
+  return msg => toastAction(msg, '復原', () => { S.txns = S.txns.map(t => before.get(t.id) || t); save(); render({ keep: true }); toast('已復原'); }, 10000);
+}
 function selectBar(list) {
   const sel = U.select;
   const ids = () => [...sel];
@@ -1869,22 +1875,26 @@ function selectBar(list) {
     h('span', { class: 'small', style: { flex: 'none', marginRight: '4px' }, text: `已選 ${sel.size}` }),
     h('button', { class: 'btn sm', onclick: () => { if (sel.size === list.length) sel.clear(); else list.forEach(t => sel.add(t.id)); render({ keep: true }); }, text: sel.size === list.length && list.length ? '全不選' : '全選' }),
     h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickCategory(id => {
-      const c = catMap.get(id); let n = 0, skip = 0;
-      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === c.kind) { t.cat = id; n++; } else skip++; }
-      save(); U.select = null; render({ keep: true }); toast(`已改 ${n} 筆${skip ? `，${skip} 筆收支類型不同沒改` : ''}`);
+      const c = catMap.get(id); let n = 0, skip = 0; const undo = bulkUndo(sel);
+      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === c.kind) { t.cat = id; if (c.scope !== 'biz') delete t.line; n++; } else skip++; }
+      save(); U.select = null; render({ keep: true }); undo(`已改 ${n} 筆${skip ? `，${skip} 筆收支類型不同沒改` : ''}`);
     }, null, true), text: '改類別' }),
     multiLine() ? h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickLine(id => {
-      let n = 0, skip = 0; for (const t of S.txns) if (sel.has(t.id)) { if (t.type !== 'transfer' && scopeOf(t) === 'biz') { t.line = id; n++; } else skip++; }
-      save(); U.select = null; render({ keep: true }); toast(`已改 ${n} 筆的事業線${skip ? `，${skip} 筆不是工作室的沒改` : ''}`);
+      let n = 0, skip = 0; const undo = bulkUndo(sel); for (const t of S.txns) if (sel.has(t.id)) { if (t.type !== 'transfer' && scopeOf(t) === 'biz') { t.line = id; n++; } else skip++; }
+      save(); U.select = null; render({ keep: true }); undo(`已改 ${n} 筆的事業線${skip ? `，${skip} 筆不是工作室的沒改` : ''}`);
     }), text: '改事業線' }) : null,
     h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickAccount(id => {
-      let n = 0; for (const t of S.txns) if (sel.has(t.id)) { t.acc = id; n++; }
-      save(); U.select = null; render({ keep: true }); toast(`已改 ${n} 筆的帳戶`);
+      let n = 0, skip = 0; const undo = bulkUndo(sel);
+      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === 'transfer' && t.to === id) skip++; else { t.acc = id; n++; } }   // 轉帳的轉出、轉入不能變成同一個帳戶
+      save(); U.select = null; render({ keep: true }); undo(`已改 ${n} 筆的帳戶${skip ? `，${skip} 筆轉帳的轉入就是這個帳戶，沒改` : ''}`);
     }), text: '改帳戶' }),
     h('button', { class: 'btn sm danger', disabled: !sel.size, onclick: () => {
-      if (!confirm(`確定刪除 ${sel.size} 筆記錄？刪除後無法復原。`)) return;
-      const set = new Set(ids()); S.txns.filter(t => set.has(t.id)).forEach(t => delPhotos(t.photos));
-      S.txns = S.txns.filter(t => !set.has(t.id)); save(); U.select = null; render({ keep: true }); toast('已刪除');
+      if (!confirm(`確定刪除 ${sel.size} 筆記錄？刪除後 10 秒內可以按「復原」。`)) return;
+      const set = new Set(ids()), before = S.txns.slice(), gone = S.txns.filter(t => set.has(t.id));
+      S.txns = S.txns.filter(t => !set.has(t.id)); save(); U.select = null; render({ keep: true });
+      let undone = false;
+      toastAction(`已刪除 ${gone.length} 筆`, '復原', () => { undone = true; const now = new Set(S.txns.map(t => t.id)); S.txns = before.filter(t => set.has(t.id) || now.has(t.id)).concat(S.txns.filter(t => !before.includes(t))); save(); render({ keep: true }); toast('已復原'); }, 10000);
+      setTimeout(() => { if (!undone) gone.forEach(t => delPhotos(t.photos)); }, 12000);
     }, text: '刪除' }));
 }
 function pickCategory(onPick, scopeOnly, both) {
@@ -1991,6 +2001,35 @@ function openEditor(t0, preset = {}) {
         h('label', { class: 'field' }, h('span', { text: '股數' }), sh),
         h('label', { class: 'field' }, h('span', { text: '成交價' }), px),
         h('label', { class: 'field' }, h('span', { text: '手續費' }), fee)),
+      msg);
+  })() : null;
+  const usBox = hold && dcaUS(hold) ? (() => {
+    const e = t0.dcaEst || {}, planned = dcaPlanned(t0), got = dcaUSPrice(hold, t0);
+    const num = (v, ph, lbl) => h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: v != null && v !== '' ? v : '', placeholder: ph, 'aria-label': lbl });
+    const sh = num(e.shares, '例如 0.0783', '成交股數');
+    const px = num(e.px || (got ? Math.round(got.px * 100) / 100 : ''), '例如 612.35', '成交價（美元）');
+    const fee = num(e.fee != null ? e.fee : dcaUSFee(hold), '0', '手續費（美元）');
+    const fx = num(e.fx || t0.fx || (got ? got.fx : '') || fxNow() || '', '例如 32.1', '匯率');
+    const status = e.shares ? (e.est ? `用 ${e.src === 'quote' ? '這幾天的股價' : '自動記帳當時的股價'} US$${pxTxt(e.px)}、匯率 ${e.fx} 估算，買到小數點後 ${e.dp} 位。跟扣款結果通知不同就改下面。` : '已照扣款結果通知修正。')
+      : '還沒抓到股價和匯率，先記扣款金額；抓到後會自動估算。';
+    const msg = h('div', { class: 'small', style: { marginTop: '6px' } });
+    const recalc = () => {
+      const n = +sh.value, p = +px.value, f = Math.max(0, +fee.value || 0), x = +fx.value;
+      if (!(n > 0 && p > 0 && x > 0)) { msg.textContent = ''; dcaManual = null; return; }
+      const usd = Math.round((n * p + f) * 100) / 100, amt = Math.round(usd * x);
+      dcaManual = { us: true, shares: n, px: p, fee: f, fx: x, usd, amount: amt }; expr = String(amt); updateAmount();
+      msg.textContent = `${shTxt(n)} 股 × US$${pxTxt(p)}${f ? ` + 手續費 US$${f}` : ''} = US$${pxTxt(usd)}，約 ${money(amt)}` + (planned && planned > amt ? `，退回 ${money(planned - amt)}` : '');
+    };
+    [sh, px, fee, fx].forEach(x => x.addEventListener('input', recalc));
+    return h('div', { class: 'dca-box' },
+      h('div', { class: 'lbl', style: { marginTop: 0 }, text: `${hold.sym} 定期定額買到幾股（看扣款結果通知）` }),
+      h('p', { class: 'note small', style: { margin: '0 0 8px' }, text: status }),
+      h('div', { class: 'fgrid' },
+        h('label', { class: 'field' }, h('span', { text: '股數' }), sh),
+        h('label', { class: 'field' }, h('span', { text: '成交價（美元）' }), px)),
+      h('div', { class: 'fgrid' },
+        h('label', { class: 'field' }, h('span', { text: '手續費（美元）' }), fee),
+        h('label', { class: 'field' }, h('span', { text: '匯率' }), fx)),
       msg);
   })() : null;
   const amountVal = h('div', { class: 'val' }), amountExpr = h('div', { class: 'expr' });
@@ -2135,6 +2174,7 @@ function openEditor(t0, preset = {}) {
           h('button', { class: 'chip' + (st.noSettle ? ' on' : ''), type: 'button', onclick: () => { st.noSettle = true; draw(); } }, '不算（自己的錢搬家）'))));
     }
     if (dcaBox) scroll.append(dcaBox);
+    if (usBox) scroll.append(usBox);
     scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
     if (isNew) scroll.append(h('label', { class: 'field' }, h('span', { text: '重複（固定收支，到期自動記）' }),
       h('select', { onchange: e => { st.rep = e.target.value; } }, Object.entries(FREQ).map(([k, v]) => h('option', { value: k, selected: st.rep === k ? true : null, text: v })))));
@@ -2142,8 +2182,8 @@ function openEditor(t0, preset = {}) {
       h('button', { class: 'btn sm', onclick: () => { closeSheet(); openEditor(null, { copyFrom: t0 }); }, text: '複製成新的一筆' }),
       h('button', { class: 'btn sm danger', onclick: () => {
         if (!confirm('確定刪除這筆？')) return;
-        delPhotos(t0.photos); delPhotos(added); committed = true;
-        S.txns = S.txns.filter(x => x.id !== t0.id); save(); closeSheet(); render({ keep: true }); toast('已刪除');
+        delPhotos(added); committed = true;   // 這次新加、還沒存的照片直接刪；原本的照片留給「復原」
+        closeSheet(); deleteTxn(t0);
       }, text: '刪除' }),
       t0.batch ? h('span', { class: 'muted small', style: { alignSelf: 'center' }, text: '來自匯入' }) : null));
     drawMeta();
@@ -2176,12 +2216,16 @@ function openEditor(t0, preset = {}) {
     if (st.remindOf) t.remindOf = st.remindOf;
     if (t0 && t0.hold && t.type === 'expense') {   // 保留定期定額的連結（不然庫存會少算）
       t.hold = t0.hold;
-      for (const k of ['dcaPlan', 'sh', 'dcaEst']) if (t0[k] != null) t[k] = t0[k];
+      for (const k of ['dcaPlan', 'sh', 'dcaEst', 'usd', 'fx']) if (t0[k] != null) t[k] = t0[k];
       const m = dcaManual;
-      if (m && Math.abs(t.amount - (Math.floor(m.shares * m.px + 1e-6) + m.fee)) < 0.001) {
+      if (m && m.us && Math.abs(t.amount - m.amount) < 0.001) {
+        t.sh = m.shares; t.usd = m.usd; t.fx = m.fx;
+        t.dcaEst = { planned: dcaPlanned(t0) || t0.amount, us: true, day: t.date, px: m.px, fx: m.fx, fee: m.fee, dp: dcaUSDp(hold), shares: m.shares, usd: m.usd, est: false };
+      } else if (m && m.us) { delete t.usd; t.dcaEst = Object.assign({ planned: dcaPlanned(t0) || t0.amount }, t0.dcaEst || {}, { est: false }); }
+      else if (m && Math.abs(t.amount - (Math.floor(m.shares * m.px + 1e-6) + m.fee)) < 0.001) {
         t.sh = m.shares;
         t.dcaEst = { planned: dcaPlanned(t0) || t0.amount, day: (t0.dcaEst && t0.dcaEst.day) || t.date, px: m.px, fee: m.fee, shares: m.shares, est: false };
-      } else if (t.amount !== t0.amount) t.dcaEst = Object.assign({ planned: dcaPlanned(t0) || t0.amount }, t0.dcaEst || {}, { est: false });
+      } else if (t.amount !== t0.amount) { t.dcaEst = Object.assign({ planned: dcaPlanned(t0) || t0.amount }, t0.dcaEst || {}, { est: false }); if (hold && hold.mkt === 'us') delete t.usd; }
     }
     if (t0) { const i = S.txns.findIndex(x => x.id === t0.id); if (i >= 0) S.txns[i] = t; } else S.txns.push(t);
     S.settings.last[lastKey()] = st.acc; if (st.type !== 'transfer') S.settings.lastScope = st.scope;
@@ -2596,7 +2640,7 @@ function editAnnual(a, preset = {}) {
         if (!name.value.trim()) return toast('請輸入名稱');
         if (!(+amt.value > 0)) return toast('請輸入金額');
         Object.assign(st, { name: name.value.trim(), amount: r2(amt.value), month: +mon.value, day: +day.value, every: +every.value, cat: cat.value, acc: acc.value, auto: auto.checked, active: active.checked });
-        st.lastYear = paid.checked ? Math.max(st.lastYear || 0, y) : y - 1;
+        st.lastYear = paid.checked ? Math.max(st.lastYear || 0, y) : !isNew && st.lastYear != null && st.lastYear < y ? st.lastYear : y - everyOf(st);   // 沒勾：今年要付（每 2 年的不能設成去年付過）
         if (isNew) S.annual.push(st); else Object.assign(a, st);
         save(); closeSheet(); const n = runAnnual(); render({ keep: true }); if (!n) toast('已儲存');
       }, text: '儲存' }),
@@ -2626,7 +2670,8 @@ function viewSettings() {
     h('div', { class: 'li-label', text: '資料' }),
     h('div', { class: 'list' },
       li('📥', 'teal', '匯入 Money+ CSV', '自動分公私，可以整批撤銷', go('import')),
-      li('💾', 'amber', '備份與還原', '匯出備份檔、還原、匯出 CSV', go('backup'))),
+      li('☁️', 'blue', '雲端自動備份', cloudStatusText(), editCloud),
+      li('💾', 'amber', '備份與還原', '匯出備份檔、還原、手機快照、匯出 CSV', go('backup'))),
     h('div', { class: 'li-label', text: '顯示與安全' }),
     h('div', { class: 'list' },
       li('📅', 'slate', '月份與週起始日', `每月 ${S.settings.monthStart || 1} 日開始，一週從星期${'日一二三四五六'[S.settings.weekStart || 0]}開始`, editPeriodSettings),
@@ -2636,7 +2681,7 @@ function viewSettings() {
         seg([['tw', '紅收綠支'], ['intl', '綠收紅支']], S.settings.colorMode === 'intl' ? 'intl' : 'tw', v => { S.settings.colorMode = v; save(); render({ keep: true }); })),
       h('label', { class: 'li' }, tile('🙈', 'slate'), h('span', { class: 'grow', text: '隱藏金額' }), h('input', { type: 'checkbox', checked: S.settings.hide, onchange: e => { S.settings.hide = e.target.checked; save(); render({ keep: true }); } }))),
     info,
-    h('p', { class: 'note small', style: { padding: '0 6px' }, text: '資料存在這支手機的瀏覽器裡，不會上傳。iPhone 請用 Safari 開啟後「分享 → 加入主畫面」，從主畫面圖示開啟比較不會被系統清掉。' }),
+    h('p', { class: 'note small', style: { padding: '0 6px' }, text: cloudOn() ? '資料存在這支手機的瀏覽器裡，另外加密後自動存到你自己的 GitHub 私人 repo。' : '資料存在這支手機的瀏覽器裡，不會上傳。iPhone 請用 Safari 開啟後「分享 → 加入主畫面」，從主畫面圖示開啟比較不會被系統清掉。建議開啟「雲端自動備份」。' }),
     h('p', { class: 'note small', style: { padding: '0 6px', textAlign: 'center' } }, `版本 v${APP_VERSION}　`, h('button', { class: 'link', onclick: () => checkUpdate(true), text: '檢查更新' })));
 }
 
@@ -2743,9 +2788,11 @@ function showLock() {
       bioBtn, h('button', { onclick: () => { if (pin.length < 6) { pin += '0'; paint(); tryPin(); } }, text: '0' }),
       h('button', { class: 'ghost', onclick: () => { pin = pin.slice(0, -1); paint(); }, text: '⌫' })),
     h('button', { class: 'link', style: { marginTop: '10px', color: 'var(--text-2)' }, onclick: async () => {
-      if (!confirm('忘記密碼只能清除這支手機上的全部資料，再用備份檔還原。確定清除？')) return;
+      const cl = CLOUD.ready && cloudOn();
+      if (!confirm(cl ? '忘記密碼只能清除這支手機上的資料。清除前會先上傳一次到雲端，之後用「雲端自動備份 → 從雲端還原」和雲端密碼拿回來。確定清除？' : '忘記密碼只能清除這支手機上的全部資料，再用備份檔還原。確定清除？')) return;
       if (!confirm('再確認一次：清除全部資料？')) return;
-      await idbClear(); S = defaultState(); await flush(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
+      if (cl) { const ok = await cloudUpload({ force: true }); if (!ok && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。還是要清除嗎？（之前上傳的雲端備份還在）')) return; }
+      await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
     }, text: '忘記密碼' }));
   paint();
   document.body.append(box);
@@ -2911,6 +2958,7 @@ function editAccount(a) {
       }, text: '儲存' }),
       !isNew ? h('button', { class: 'btn danger', onclick: () => {
         if (used) return toast('這個帳戶有記錄，不能刪除，可以改成封存');
+        if (S.recurring.some(r => r.acc === a.id || r.to === a.id || r.ven === a.id) || S.holdings.some(x => x.pay === a.id) || S.annual.some(x => x.acc === a.id)) return toast('固定收支、定期定額或年度支出還在用這個帳戶，先改掉或改成封存');
         if (!confirm(`刪除帳戶「${a.name}」？`)) return;
         S.accounts = S.accounts.filter(x => x.id !== a.id); save(); closeSheet(); render({ keep: true });
       }, text: '刪除' }) : null));
@@ -3049,6 +3097,28 @@ function estShares(hd, amount) { const px = priceTWD(hd); return px ? amount / p
    實際成交價不公開，所以用均價估，使用者可依通知改成實際數字。 */
 const DCA_FEE = 0;
 const dcaWhole = hd => !!hd && hd.mkt !== 'us' && !(hd.dca && hd.dca.whole === false);
+/* 美股定期定額：台幣扣款換成美元，扣掉手續費後買小數股（取到小數點後幾位，捨去），剩下的退回。
+   自動記帳時用當時的股價和匯率估，使用者可依扣款結果通知改成實際數字。 */
+const DCA_US_DP = 4;
+const dcaUS = hd => !!hd && hd.mkt === 'us' && !(hd.dca && hd.dca.whole === false);
+const dcaUSDp = hd => hd && hd.dca && hd.dca.dp != null && +hd.dca.dp >= 0 ? Math.min(8, Math.floor(+hd.dca.dp)) : DCA_US_DP;
+const dcaUSFee = hd => hd && hd.dca && hd.dca.feeUsd != null && +hd.dca.feeUsd >= 0 ? +hd.dca.feeUsd : 0;
+const shTxt = v => (+v).toLocaleString('zh-TW', { maximumFractionDigits: 6 });
+function dcaUSPrice(hd, t) {
+  const e = t.dcaEst;
+  if (e && e.us && e.px > 0 && e.fx > 0) return { px: e.px, fx: e.fx, src: e.src };
+  const plan = dcaPlanned(t);
+  if (!e && t.sh > 0 && t.fx > 0 && plan > 0) return { px: plan / (t.sh * t.fx), fx: t.fx, src: 'rec' };   // 自動記帳當時的股價
+  const q = S.quotes[qKey(hd)], f = S.quotes.FX_USDTWD, qt = q && (q.t || q.at);
+  if (q && q.p > 0 && f && f.p > 0 && qt && Math.abs(Date.parse(t.date + 'T12:00:00Z') - qt) < 5 * 864e5) return { px: q.p, fx: t.fx > 0 ? t.fx : f.p, src: 'quote' };
+  return null;
+}
+function dcaUSCalc(planned, px, fx, fee, dp) {
+  const k = 10 ** dp, shares = Math.floor((planned / fx - fee) / px * k + 1e-7) / k;
+  if (!(shares > 0)) return null;
+  const usd = Math.round((shares * px + fee) * 100) / 100;
+  return { shares, usd, amount: Math.min(planned, Math.round(usd * fx)) };
+}
 const dcaFee = hd => hd && hd.dca && hd.dca.fee != null && +hd.dca.fee >= 0 ? +hd.dca.fee : DCA_FEE;
 const pxTxt = v => (+v).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PX_NAME = { avg: '均價', close: '收盤價', open: '開盤價' };
@@ -3080,9 +3150,18 @@ function settleDCA() {
     if (!t.hold || t.type !== 'expense' || (t.dcaEst && !t.dcaEst.est)) continue;
     const hd = S.holdings.find(x => x.id === t.hold); if (!hd) continue;
     const planned = dcaPlanned(t); if (!planned) continue;
-    if (!dcaWhole(hd)) {   // 改回「不只買整股」：還原成扣款金額
-      if (t.dcaEst) { t.amount = planned; t.sh = estShares(hd, planned); delete t.dcaEst; n++; }
+    if (!dcaWhole(hd) && !dcaUS(hd)) {   // 改回「不只買整股」：還原成扣款金額
+      if (t.dcaEst) { const e = t.dcaEst; t.amount = planned; t.sh = e.us && e.px > 0 && e.fx > 0 ? planned / (e.px * e.fx) : estShares(hd, planned); if (e.us) t.fx = e.fx; delete t.dcaEst; delete t.usd; n++; }
       continue;
+    }
+    if (dcaUS(hd)) {
+      const got = dcaUSPrice(hd, t); if (!got) continue;
+      const fee = dcaUSFee(hd), dp = dcaUSDp(hd), c = dcaUSCalc(planned, got.px, got.fx, fee, dp); if (!c) continue;
+      const e = t.dcaEst;
+      if (e && e.us && e.px === got.px && e.fx === got.fx && e.fee === fee && e.dp === dp && e.shares === c.shares && t.amount === c.amount) continue;
+      t.amount = c.amount; t.sh = c.shares; t.usd = c.usd; t.fx = got.fx;
+      t.dcaEst = { planned, us: true, day: t.date, px: got.px, fx: got.fx, src: got.src, fee, dp, shares: c.shares, usd: c.usd, est: true };
+      n++; continue;
     }
     const got = dcaDayPrice(hd, t.date); if (!got) continue;
     const fee = dcaFee(hd), c = dcaCalc(planned, got.ref, got.px, fee); if (!c) continue;
@@ -3097,9 +3176,97 @@ function settleDCA() {
 function dcaLabel(t) {
   if (!t.hold) return '';
   const e = t.dcaEst;
-  if (e && e.shares) return `${e.shares} 股${e.est ? '（估）' : ''}`;
+  if (e && e.shares) return `${shTxt(e.shares)} 股${e.est ? '（估）' : ''}`;
   const hd = S.holdings.find(x => x.id === t.hold);
-  return dcaWhole(hd) && dcaPlanned(t) && t.date >= addDays(todayStr(), -14) ? '待股價' : '';
+  if (dcaUS(hd) && dcaPlanned(t)) return '待股價';
+  if (!dcaWhole(hd) || !dcaPlanned(t)) return '';
+  return t.date >= addDays(todayStr(), -14) && (!S.quotes.HIST || hasHist(hd)) ? '待股價' : '還沒算整股';
+}
+/* 定期定額的扣款要連到股票，才會算整股、退零頭。
+   找出沒連上的：手動記的、從 Money+ 匯入的、或用一般「固定收支」自動記的扣款，以及設成一般固定收支的定期定額。 */
+const dcaMatch = (hd, t) => {
+  const d = hd.dca; if (!d || !(d.amount > 0) || !(d.days || []).length) return false;
+  if (t.type !== 'expense' || t.hold || t.ven || Math.abs(t.amount - d.amount) > 0.001) return false;
+  const day = +t.date.slice(8);
+  if (!d.days.some(x => { const k = (day - x + 31) % 31; return k <= 4; })) return false;   // 扣款日或之後幾天（遇到假日順延）
+  const c = catMap.get(t.cat), note = (t.note || '').toUpperCase();
+  return note.includes(hd.sym.toUpperCase()) || t.cat === hd.cat || !!(c && c.invest) || /定期定額|定額/.test(t.note || '');
+};
+const recMatch = (hd, r) => {
+  const d = hd.dca; if (!d || !(d.amount > 0) || r.dca || r.type !== 'expense' || Math.abs(r.amount - d.amount) > 0.001) return false;
+  const c = catMap.get(r.cat), note = (r.note || '').toUpperCase();
+  return note.includes(hd.sym.toUpperCase()) || r.cat === hd.cat || !!(c && c.invest) || /定期定額|定額/.test(r.note || '');
+};
+function dcaStrays() {
+  const out = { txns: [], recs: [], dups: [] }, seen = new Set();
+  const since = addDays(todayStr(), -400);
+  for (const hd of S.holdings) {
+    if (!hd.dca || !(hd.dca.amount > 0)) continue;
+    const linked = S.txns.filter(t => t.hold === hd.id);
+    for (const t of S.txns) {
+      if (seen.has(t.id) || t.date < since || !dcaMatch(hd, t)) continue;
+      const others = S.holdings.filter(x => x !== hd && dcaMatch(x, t));
+      if (others.length && !(t.note || '').toUpperCase().includes(hd.sym.toUpperCase())) continue;   // 好幾支都對得上又看不出是哪支：讓她自己點那筆選
+      seen.add(t.id);
+      const twin = linked.find(x => Math.abs((new Date(x.date) - new Date(t.date)) / 864e5) <= 3);
+      (twin ? out.dups : out.txns).push({ t, hd, twin });
+    }
+    for (const r of S.recurring) if (r.active && !seen.has(r.id) && recMatch(hd, r)) { seen.add(r.id); out.recs.push({ r, hd, twin: (hd.dca.days || []).length && !hd.dca.days.includes(r.day) }); }
+  }
+  return out;
+}
+function linkDCASheet() {
+  const st = dcaStrays(), md = d => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+  if (!st.txns.length && !st.recs.length && !st.dups.length) return toast('沒有找到還沒連上股票的定期定額扣款');
+  const rows = [];
+  for (const x of st.txns) rows.push({ kind: 'txn', x, on: true, label: `${md(x.t.date)} ${money(x.t.amount)} → ${x.hd.sym}`, sub: `${accName(x.t.acc)}${x.t.note ? '，' + x.t.note : ''}。連上後依當天股價算整股，零頭從支出扣掉。` });
+  for (const x of st.recs) rows.push({ kind: 'rec', x, on: true, label: `固定收支「${x.r.note || catName(x.r.cat)}」每月 ${x.r.day} 號 ${money(x.r.amount)}`, sub: x.twin
+    ? `${x.hd.sym} 的定期定額已經設了每月 ${x.hd.dca.days.join('、')} 號自動記，這個固定收支會重複記，勾選就停用它（已經記的會連上股票，不會刪）。`
+    : `改由「${x.hd.sym} 定期定額」自動記，才會算整股；這個固定收支會停用，已經記的會連上股票，不會刪。` });
+  for (const x of st.dups) rows.push({ kind: 'dup', x, on: false, label: `${md(x.t.date)} ${money(x.t.amount)} 可能重複`, sub: `${md(x.twin.date)} App 已經自動記了一筆 ${x.hd.sym} 扣款。勾選就刪掉這筆（可以復原）。` });
+  const checks = rows.map(r => h('input', { type: 'checkbox', checked: r.on }));
+  openSheet('定期定額補算整股', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '這些扣款或固定收支沒有連到股票，所以一直記成整筆扣款金額。勾選的會連上，算出買到幾股、零頭退回。' }),
+    h('div', { class: 'list' }, rows.map((r, i) => h('label', { class: 'li', style: { alignItems: 'flex-start' } }, checks[i],
+      h('span', { class: 'grow' }, h('div', { style: { fontWeight: 600 }, text: r.label }), h('div', { class: 'small muted', text: r.sub }))))),
+    h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: async () => {
+      await snapshot('定期定額補算前');
+      const beforeT = new Map(), beforeR = new Map(), removed = [];
+      let n = 0;
+      rows.forEach((r, i) => {
+        if (!checks[i].checked) return;
+        if (r.kind === 'txn') { const t = r.x.t; beforeT.set(t.id, JSON.parse(JSON.stringify(t))); t.hold = r.x.hd.id; t.dcaPlan = t.amount; n++; }
+        if (r.kind === 'rec') { const rr = r.x.r; beforeR.set(rr.id, JSON.parse(JSON.stringify(rr))); rr.active = false;
+          const hd = r.x.hd; if (!(hd.dca.days || []).length) hd.dca.days = [rr.day];
+          if (hd.dca.on === false) hd.dca.on = true;
+          const old = S.recurring.filter(x => x.dca === hd.id).map(x => [x.day, x.next]);
+          applyDCA(hd);
+          for (const x of S.recurring) if (x.dca === hd.id) { const o = old.find(([d]) => d === x.day); const nx = o ? o[1] : (rr.day === x.day ? rr.next : null); if (nx && nx < x.next) x.next = nx; }
+          for (const t of S.txns) if (t.rec === rr.id && !t.hold && t.type === 'expense') { beforeT.set(t.id, JSON.parse(JSON.stringify(t))); t.hold = hd.id; t.dcaPlan = t.amount; }
+          n++; }
+        if (r.kind === 'dup') { removed.push(r.x.t); n++; }
+      });
+      const gone = new Set(removed.map(t => t.id));
+      S.txns = S.txns.filter(t => !gone.has(t.id));
+      runRecurring(); const k = settleDCA(); save(); closeSheet(); render({ keep: true });
+      toastAction(`已處理 ${n} 項${k ? `，${k} 筆算好整股` : ''}`, '復原', () => {
+        S.txns = S.txns.map(t => beforeT.get(t.id) || t).concat(removed);
+        S.recurring = S.recurring.map(r => beforeR.get(r.id) || r);
+        save(); render({ keep: true }); toast('已復原');
+      }, 10000);
+      if (!k && n) refreshQuotes(false);
+    }, text: '套用勾選的項目' })));
+}
+/* 這支股票有沒有每天的股價紀錄（算整股要用） */
+const hasHist = hd => !!Object.keys((S.quotes.HIST || {})[hd.sym] || {}).length;
+const noHistDCA = () => S.quotes.HIST ? S.holdings.filter(hd => dcaWhole(hd) && hd.dca && hd.dca.amount > 0 && !hasHist(hd)) : [];
+function dcaAlerts() {
+  const out = [];
+  const st = dcaStrays(), n = st.txns.length + st.recs.length + st.dups.length;
+  if (n) out.push(h('button', { class: 'small alert link', style: { display: 'block', marginTop: '6px', textAlign: 'left' }, onclick: linkDCASheet, text: `⚠️ 有 ${n} 項定期定額沒連到股票，所以沒算股數、退零頭。點這裡補算` }));
+  const nh = noHistDCA();
+  if (nh.length) out.push(h('div', { class: 'small alert', style: { marginTop: '6px' }, text: `⚠️ ${nh.map(x => x.sym).join('、')} 不在股價清單，App 拿不到每天的股價，沒辦法自動算整股。要把它加進專案的 quotes-symbols.json；在那之前，點扣款那筆照扣款結果通知填股數。` }));
+  return out;
 }
 /* 跟元大的庫存畫面一樣：台股損益先扣掉賣出時的手續費 0.1425% 和證交稅；美股用美元算，不扣費用 */
 const TW_SELL_FEE = 0.001425;
@@ -3284,6 +3451,7 @@ function stocksCard() {
   const fail = S.settings.quoteFail || [];
   if (fail.length && !U.quoting) card.append(h('div', { class: 'small alert', style: { marginTop: '4px' }, text: `${fail.join('、')} 這次抓不到${qs.length ? '，顯示的是上次的價格' : ''}` }));
   if (all.some(([, x]) => x.buys)) card.append(h('div', { class: 'small muted', style: { marginTop: '4px' }, text: '台股定期定額依前一天收盤價算股數、當天均價估成交價，零頭退回不算支出；跟扣款結果通知不同時，點那筆記錄改成實際數字。' }));
+  card.append(...dcaAlerts());
   const up = S.recurring.filter(r => r.dca && r.active && r.next).sort((a, b) => a.next.localeCompare(b.next));
   if (up.length) {
     const d = up[0].next, same = up.filter(r => r.next === d);
@@ -3293,7 +3461,9 @@ function stocksCard() {
 }
 function viewStocks() {
   const wrap = h('div', { class: 'stack' });
-  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '把定期定額的股票或 ETF 加進來，扣款日打開 App 會自動記一筆支出。台股只買整股：等證交所有當天股價，就估算買到幾股、把零頭從支出扣掉。偶爾打開證券 App 看庫存，把股數和成本改成實際的數字。' })));
+  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '把定期定額的股票或 ETF 加進來，扣款日打開 App 會自動記一筆支出。台股只買整股：等證交所有當天股價，就估算買到幾股、把零頭從支出扣掉。美股買小數股：用當時的股價和匯率估算股數，零頭一樣扣掉。偶爾打開證券 App 看庫存，把股數和成本改成實際的數字。' })));
+  { const al = dcaAlerts(); if (al.length) wrap.append(h('div', { class: 'card' }, ...al)); }
+  if (!S.holdings.length && S.recurring.some(r => r.active && r.type === 'expense' && /定期定額|定額/.test(r.note || ''))) wrap.append(h('div', { class: 'card' }, h('p', { class: 'note small alert', style: { margin: 0 }, text: '你的固定收支裡有定期定額，但這裡還沒有加股票，所以扣款不會算整股。按下面「新增股票」填好代號、扣款日和金額，存檔後會問你要不要把那個固定收支轉過來。' })));
   if (S.holdings.length) wrap.append(h('div', { class: 'list' }, S.holdings.map(hd => {
     const x = holdingStats(hd);
     return h('button', { class: 'li', onclick: () => editHolding(hd) },
@@ -3317,11 +3487,12 @@ function editHolding(hd0) {
   if (!hd.dca) hd.dca = { days: [], amount: 0, on: true };
   const sym = h('input', { value: hd.sym, placeholder: '例如 0050、VOO', autocapitalize: 'characters', autocomplete: 'off' });
   const name = h('input', { value: hd.name || '', placeholder: '選填，抓到股價會自動帶入' });
-  let mkt = hd.mkt || 'tw', twOpts = null, costLbl = null, cost = null;
+  let mkt = hd.mkt || 'tw', twOpts = null, usOpts = null, costLbl = null, cost = null;
   const mktSeg = h('div', { class: 'ed-top' });
   const drawMkt = () => {
     mktSeg.replaceChildren(seg([['tw', '台股'], ['us', '美股']], mkt, v => { mkt = v; drawMkt(); }, 'wide'));
     if (twOpts) twOpts.hidden = mkt === 'us';
+    if (usOpts) usOpts.hidden = mkt !== 'us';
     if (costLbl) { costLbl.textContent = mkt === 'us' ? '總成本（美元）' : '持有成本（台幣）'; cost.placeholder = mkt === 'us' ? '例如 846.88' : '例如 39713'; }
   };
   drawMkt();
@@ -3331,6 +3502,13 @@ function editHolding(hd0) {
     h('label', { class: 'li', style: { padding: '8px 0' } }, whole, h('span', { class: 'grow' }, h('div', { text: '只買整股，零頭退回' }), h('div', { class: 'small muted', text: '記實際花掉的錢，不是扣款金額' }))),
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '另外扣的手續費（元）' }), feeIn), h('span')),
     h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '照元大的扣款結果通知：股數 = 扣款金額 ÷ 前一天收盤價（取整數），成交價接近當天均價，剩下的退回。實際成交價不公開，App 用證交所的均價估；跟通知不同時，點那筆記錄改成實際數字。' }));
+  const usWhole = h('input', { type: 'checkbox', checked: hd.dca.whole !== false });
+  const dpSel = h('select', { 'aria-label': '買到小數點後幾位' }, [0, 1, 2, 3, 4, 5, 6].map(k => h('option', { value: k, selected: dcaUSDp(hd) === k ? true : null, text: k ? `小數點後 ${k} 位` : '只買整股' })));
+  const feeUs = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: hd.dca.feeUsd != null ? hd.dca.feeUsd : '', placeholder: '0' });
+  usOpts = h('div', { hidden: mkt !== 'us' ? true : null },
+    h('label', { class: 'li', style: { padding: '8px 0' } }, usWhole, h('span', { class: 'grow' }, h('div', { text: '算買到的股數，零頭退回' }), h('div', { class: 'small muted', text: '記實際花掉的錢，不是扣款金額' }))),
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '股數算到' }), dpSel), h('label', { class: 'field' }, h('span', { text: '每次手續費（美元）' }), feeUs)),
+    h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '台幣扣款換成美元、扣掉手續費後買股，股數取到設定的位數（捨去），剩下的退回。App 用當時的股價和匯率估；跟扣款結果通知不同時，點那筆記錄改成實際數字。' }));
   const x0 = holdingStats(hd0 || hd);
   const shares = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: hd.base ? hd.base.shares : '', placeholder: hd.base && x0.buys ? `App 估算現在約 ${Math.round(x0.shares * 1000) / 1000}` : '例如 120' });
   const fx0 = fxNow(), b0 = hd.base;
@@ -3355,7 +3533,7 @@ function editHolding(hd0) {
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '每月扣款日' }), days), h('label', { class: 'field' }, h('span', { text: '每次扣多少' }), amt)),
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '從哪個帳戶扣' }), pay), h('label', { class: 'field' }, h('span', { text: '記成哪個類別' }), cat)),
     h('label', { class: 'li', style: { padding: '8px 0' } }, on, h('span', { class: 'grow', text: '扣款日自動記一筆支出' })),
-    twOpts,
+    twOpts, usOpts,
     h('div', { class: 'row-btns', style: { marginTop: '10px' } },
       h('button', { class: 'btn primary', onclick: () => {
         const sy = sym.value.trim().toUpperCase().replace(/\.(TW|TWO|US)$/i, '');
@@ -3367,14 +3545,20 @@ function editHolding(hd0) {
         hd.sym = sy; hd.mkt = mkt; hd.name = name.value.trim(); hd.pay = pay.value;
         hd.cat = cat.value || ensureCat('per', 'expense', 'ETF', '📈');
         { const hc = S.categories.find(c => c.id === hd.cat); if (hc) hc.invest = true; }
-        hd.dca = { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: whole.checked, fee: feeIn.value.trim() === '' ? DCA_FEE : Math.max(0, +feeIn.value) };
+        hd.dca = mkt === 'us'
+          ? { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: usWhole.checked, dp: +dpSel.value, feeUsd: feeUs.value.trim() === '' ? 0 : Math.max(0, +feeUs.value), fee: hd.dca.fee }
+          : { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: whole.checked, fee: feeIn.value.trim() === '' ? DCA_FEE : Math.max(0, +feeIn.value) };
         const shv = shares.value.trim(), cv = cost.value.trim();
         const prevB = hd0 && hd0.base ? hd0.base : null;
         if (shv === '' && cv === '') hd.base = null;
         else if (!prevB || +shv !== +prevB.shares || +cv !== +prevB.cost || bdate.value !== todayStr() || (prevB.cur || 'TWD') !== (mkt === 'us' ? 'USD' : 'TWD')) hd.base = { date: bdate.value || todayStr(), shares: +shv || 0, cost: +cv || 0, cur: mkt === 'us' ? 'USD' : 'TWD' };
         if (isNew) S.holdings.push(hd); else Object.assign(hd0, hd);
         const target = isNew ? hd : hd0;
-        applyDCA(target); runRecurring(); settleDCA(); save(); closeSheet(); render({ keep: true }); toast('已儲存');
+        const pend = S.recurring.filter(r => r.dca === target.id && r.active && r.next && r.next < todayStr()).map(r => [r.day, r.next]);   // 還沒記的過去扣款不要因為改設定就跳過
+        applyDCA(target);
+        for (const r of S.recurring) if (r.dca === target.id) { const o = pend.find(([d]) => d === r.day); if (o && o[1] < r.next) r.next = o[1]; }
+        runRecurring(); settleDCA(); save(); closeSheet(); render({ keep: true }); toast('已儲存');
+        { const st = dcaStrays(); if (st.txns.length + st.recs.length + st.dups.length) setTimeout(linkDCASheet, 350); }
         if (changedSym) { S.settings.quoteAt = 0; refreshQuotes(false); }
       }, text: '儲存' }),
       !isNew ? h('button', { class: 'btn danger', onclick: () => {
@@ -3437,8 +3621,12 @@ function editCategory(c, scope, kind) {
           const target = catMap.get(merge.value);
           if (!confirm(`把「${c.name}」的 ${n} 筆合併到「${target.name}」（${SCOPE[target.scope]}）？`)) return;
           S.txns.forEach(t => { if (t.cat === c.id) t.cat = target.id; });
-          Object.keys(S.budgets.cat).forEach(id => { if (id === c.id) delete S.budgets.cat[id]; });
+          if (+S.budgets.cat[c.id] > 0 && !(+S.budgets.cat[target.id] > 0)) S.budgets.cat[target.id] = S.budgets.cat[c.id];
+          delete S.budgets.cat[c.id];
           S.recurring.forEach(r => { if (r.cat === c.id) r.cat = target.id; });
+          S.holdings.forEach(x => { if (x.cat === c.id) x.cat = target.id; });
+          S.annual.forEach(x => { if (x.cat === c.id) x.cat = target.id; });
+          S.budgets.custom.forEach(cb => { if ((cb.cats || []).includes(c.id)) cb.cats = [...new Set(cb.cats.map(id => id === c.id ? target.id : id))]; });
           S.categories = S.categories.filter(x => x.id !== c.id);
           save(); closeSheet(); render({ keep: true }); toast('已合併'); return;
         }
@@ -3451,8 +3639,11 @@ function editCategory(c, scope, kind) {
       }, text: '儲存' }),
       c ? h('button', { class: 'btn danger', onclick: () => {
         if (n) return toast('有記錄的類別不能刪除，可以封存或合併');
+        if (S.recurring.some(r => r.cat === c.id) || S.holdings.some(x => x.cat === c.id) || S.annual.some(x => x.cat === c.id)) return toast('固定收支、定期定額或年度支出還在用這個類別，先改掉或改成封存');
         if (!confirm(`刪除類別「${c.name}」？`)) return;
-        S.categories = S.categories.filter(x => x.id !== c.id); save(); closeSheet(); render({ keep: true });
+        S.categories = S.categories.filter(x => x.id !== c.id);
+        S.budgets.custom.forEach(cb => { if (cb.cats) cb.cats = cb.cats.filter(id => id !== c.id); }); delete S.budgets.cat[c.id];
+        save(); closeSheet(); render({ keep: true });
       }, text: '刪除' }) : null));
   openSheet(isNew ? '新增類別' : '編輯類別', body);
 }
@@ -3511,7 +3702,7 @@ function editCustomBudget(cb) {
           if (isNew) S.budgets.custom.push(st); else Object.assign(cb, st);
           save(); closeSheet(); render({ keep: true });
         }, text: '儲存' }),
-        !isNew ? h('button', { class: 'btn danger', onclick: () => { S.budgets.custom = S.budgets.custom.filter(x => x.id !== cb.id); save(); closeSheet(); render({ keep: true }); }, text: '刪除' }) : null));
+        !isNew ? h('button', { class: 'btn danger', onclick: () => { if (!confirm(`刪除預算「${cb.name}」？`)) return; S.budgets.custom = S.budgets.custom.filter(x => x.id !== cb.id); save(); closeSheet(); render({ keep: true }); }, text: '刪除' }) : null));
   };
   draw();
   openSheet(isNew ? '新增自訂預算' : '編輯自訂預算', body);
@@ -3537,7 +3728,7 @@ function editGoal(g) {
         if (isNew) S.goals.push(st); else Object.assign(g, st);
         save(); closeSheet(); render({ keep: true });
       }, text: '儲存' }),
-      !isNew ? h('button', { class: 'btn danger', onclick: () => { S.goals = S.goals.filter(x => x.id !== g.id); save(); closeSheet(); render({ keep: true }); }, text: '刪除' }) : null)));
+      !isNew ? h('button', { class: 'btn danger', onclick: () => { if (!confirm(`刪除目標「${g.name}」？`)) return; S.goals = S.goals.filter(x => x.id !== g.id); save(); closeSheet(); render({ keep: true }); }, text: '刪除' }) : null)));
 }
 
 /* ----- recurring ----- */
@@ -3557,6 +3748,10 @@ function viewRecurring() {
   return wrap;
 }
 function editRecurring(r) {
+  if (r.dca) {   // 定期定額的排程跟著股票設定走，在這裡改會被股票設定蓋掉
+    const hd = S.holdings.find(x => x.id === r.dca);
+    if (hd) { toast('定期定額要在股票設定裡改'); return editHolding(hd); }
+  }
   const amt = h('input', { type: 'number', inputmode: 'decimal', value: r.amount });
   const next = h('input', { type: 'date', value: r.next || todayStr() });
   const freq = h('select', {}, ['weekly', 'monthly', 'yearly'].map(k => h('option', { value: k, selected: r.freq === k ? true : null, text: FREQ[k] })));
@@ -3619,7 +3814,7 @@ function exportYearCSV(y, months) {
 }
 function viewBackup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
-    const f = e.target.files[0]; if (!f) return;
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
       const j = JSON.parse(await f.text());
       if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
@@ -3627,25 +3822,34 @@ function viewBackup() {
       const st = j && j.state ? j.state : j;
       if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
       if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
-      await idbClear();
-      for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) {} }
+      const next = migrate(JSON.parse(JSON.stringify(st)));   // 先確定讀得懂，才動目前的資料
+      await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
+      let miss = 0;
+      for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
       photoURLs.clear();
-      S = migrate(st); reindex(); autoSettleZero(); await flush(); render(); toast('已還原');
+      S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
     } catch (err) { toast('還原失敗：' + err.message); }
   } });
   const addIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (j && j.kind === 'fix') importFix(j); else importAdditions(j); } catch (err) { toast('讀取失敗：' + err.message); }
   } });
+  const snapBox = h('div');
+  snapCard().then(c => snapBox.replaceChildren(c)).catch(() => {});
   return h('div', { class: 'stack' },
     h('section', { class: 'card' },
-      h('h2', { text: '備份' }),
-      h('p', { class: 'note', text: '資料只存在這支手機。建議每兩週備份一次，把檔案存到 iCloud 雲碟或 Google 雲端硬碟（備份檔包含憑證照片）。換手機時在新手機用「還原」匯回來。' }),
-      h('button', { class: 'btn primary block', onclick: exportBackup, text: '💾 匯出備份檔' })),
+      h('h2', { text: '雲端自動備份' }),
+      h('p', { class: 'note', text: cloudStatusText() }),
+      h('button', { class: 'btn primary block', onclick: editCloud, text: CLOUD.cfg && CLOUD.cfg.token ? '☁️ 雲端備份設定' : '☁️ 開啟雲端自動備份' })),
+    h('section', { class: 'card' },
+      h('h2', { text: '備份檔' }),
+      h('p', { class: 'note', text: '把全部資料（含憑證照片）存成一個檔案，可以存到 iCloud 雲碟或 Google 雲端硬碟。換手機時在新手機用「還原」匯回來。' }),
+      h('button', { class: 'btn block', onclick: exportBackup, text: '💾 匯出備份檔' })),
     h('section', { class: 'card' },
       h('h2', { text: '還原' }),
       h('p', { class: 'note', text: '選擇之前匯出的 .json 備份檔，會取代目前的全部資料。' }),
       h('button', { class: 'btn block', onclick: () => restore.click(), text: '📂 從備份檔還原' }), restore),
+    snapBox,
     h('section', { class: 'card' },
       h('h2', { text: '加入項目' }),
       h('p', { class: 'note', text: '從檔案加入年度固定支出這類設定，或匯入修正檔（例如把賣貨便撥款改成正確的類別和事業線）。匯入前都會先列出來讓你確認。' }),
@@ -3658,9 +3862,10 @@ function viewBackup() {
     h('section', { class: 'card' },
       h('h2', { text: '清除資料' }),
       h('button', { class: 'btn block danger', onclick: async () => {
-        if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定，無法復原。確定？')) return;
-        if (!confirm('再確認一次：真的要全部清除？（建議先備份）')) return;
-        await idbClear(); photoURLs.clear();
+        if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定。清除前會在「手機裡的自動快照」留一份，要連快照一起刪，到快照清單按刪除。確定？')) return;
+        if (!confirm('再確認一次：真的要全部清除？')) return;
+        await snapshot('清除全部資料前');
+        await idbClearExcept(['snap:', 'cloud:']); photoURLs.clear();
         S = defaultState(); await flush(); U.page = null; U.tab = 'home'; render(); toast('已清除');
       }, text: '清除全部資料' })));
 }
@@ -3707,6 +3912,7 @@ function importFix(j) {
     h('div', { class: 'list' }, plans.map((p, i) => h('label', { class: 'li', style: { alignItems: 'flex-start' } }, checks[i],
       h('span', { class: 'grow' }, h('div', { style: { fontWeight: 600 }, text: p.it.label }), h('div', { class: 'small muted', text: p.acct ? descAcct(p) : desc(p) }))))),
     h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => {
+      snapshot('套用修正檔前');
       const undo = { title: j.title || '修正', at: Date.now(), before: [], added: [], accts: [] };
       let n = 0;
       plans.forEach((p, i) => {
@@ -3870,9 +4076,10 @@ function parseDateStr(s) {
   if ((m = s.match(/(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/))) return clampOk(+m[1], +m[2], +m[3]);
   if ((m = s.match(/^(\d{4})(\d{2})(\d{2})/))) return clampOk(+m[1], +m[2], +m[3]);
   if ((m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return clampOk(+m[3], +m[1], +m[2]);
+  if ((m = s.match(/^(?:民國)?\s*(\d{2,3})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/)) && +m[1] >= 79 && +m[1] <= 189) return clampOk(+m[1] + 1911, +m[2], +m[3]);   // 民國年（銀行對帳單常用）
   return null;
 }
-function clampOk(y, m, d) { if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return null; return `${y}-${pad(m)}-${pad(d)}`; }
+function clampOk(y, m, d) { if (m < 1 || m > 12 || d < 1 || y < 1990 || y > 2100 || d > lastDay(y, m)) return null; return `${y}-${pad(m)}-${pad(d)}`; }
 function parseAmount(s) {
   let c = String(s || '').trim(); let neg = false;
   if (/^\(.*\)$/.test(c)) { neg = true; c = c.slice(1, -1); }
@@ -3986,11 +4193,11 @@ function viewImport() {
         }, text: '套用並回到記帳本' }),
         h('button', { class: 'btn', onclick: () => { IMP.done = null; U.page = null; U.tab = 'home'; render(); }, text: '稍後再校正' }))));
     const used = new Set(S.txns.flatMap(t => [t.acc, t.to]));
-    const unused = S.accounts.filter(a => !used.has(a.id) && !(+a.initial) && !S.recurring.some(r => r.acc === a.id || r.to === a.id) && !S.annual.some(x => x.acc === a.id));
+    const unused = S.accounts.filter(a => !used.has(a.id) && !(+a.initial) && !S.recurring.some(r => r.acc === a.id || r.to === a.id || r.ven === a.id) && !S.annual.some(x => x.acc === a.id) && !S.holdings.some(x => x.pay === a.id));
     if (unused.length) wrap.append(h('section', { class: 'card' },
       h('h2', { text: '沒用到的帳戶' }),
       h('p', { class: 'note small', style: { marginTop: 0 }, text: `${unused.map(a => a.name).join('、')} 沒有任何記錄，可能是 App 一開始內建的範例帳戶。` }),
-      h('button', { class: 'btn block', onclick: () => { const ids = new Set(unused.map(a => a.id)); S.accounts = S.accounts.filter(a => !ids.has(a.id)); save(); render({ keep: true }); toast(`已刪除 ${ids.size} 個帳戶`); }, text: '刪除這些帳戶' })));
+      h('button', { class: 'btn block', onclick: () => { if (!confirm(`刪除 ${unused.map(a => a.name).join('、')}？`)) return; const ids = new Set(unused.map(a => a.id)); S.accounts = S.accounts.filter(a => !ids.has(a.id)); save(); render({ keep: true }); toast(`已刪除 ${ids.size} 個帳戶`); }, text: '刪除這些帳戶' })));
     return wrap;
   }
   const file = h('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', hidden: true, onchange: async e => {
@@ -4124,6 +4331,7 @@ function rulesCard(res) {
   return card;
 }
 function doImport(res) {
+  snapshot('匯入 Money+ 前');
   const batch = uid();
   const accIds = {}; const createdAcc = [], createdCat = [];
   const names = [...new Set(res.out.flatMap(x => x.type === 'transfer' ? [x.acc, x.to] : [x.acc]))];
@@ -4154,15 +4362,315 @@ function doImport(res) {
   render(); toast(`已匯入 ${n} 筆`);
 }
 function undoImport(im) {
-  if (!confirm(`撤銷「${im.file || '匯入'}」？會刪除這次匯入的 ${im.count} 筆記錄（之後手動改過的也會一起刪）。`)) return;
+  if (!confirm(`撤銷「${im.file || '匯入'}」？會刪除這次匯入的 ${im.count} 筆記錄（之後手動改過的也會一起刪；刪之前會先在手機留一份快照）。`)) return;
+  snapshot('撤銷匯入前');
   S.txns.filter(t => t.batch === im.id).forEach(t => delPhotos(t.photos));
   S.txns = S.txns.filter(t => t.batch !== im.id);
-  const usedAcc = new Set(S.txns.flatMap(t => [t.acc, t.to]));
-  const usedCat = new Set(S.txns.map(t => t.cat));
+  const usedAcc = new Set([...S.txns.flatMap(t => [t.acc, t.to]), ...S.recurring.flatMap(r => [r.acc, r.to]), ...S.holdings.map(x => x.pay), ...S.annual.map(a => a.acc)]);
+  const usedCat = new Set([...S.txns.map(t => t.cat), ...S.recurring.map(r => r.cat), ...S.holdings.map(x => x.cat), ...S.annual.map(a => a.cat)]);
   S.accounts = S.accounts.filter(a => !(im.createdAcc || []).includes(a.id) || usedAcc.has(a.id));
   S.categories = S.categories.filter(c => !(im.createdCat || []).includes(c.id) || usedCat.has(c.id));
   S.imports = S.imports.filter(x => x.id !== im.id);
   save(); render({ keep: true }); toast('已撤銷');
+}
+
+/* ============ 手機裡的自動快照 ============
+   每天第一次打開、還原、匯入、補算、清除之前，先把整份資料存一份在這支手機（IndexedDB 的 snap:*）。
+   照片不另外複製：快照還原後，已經刪掉的照片不會回來。 */
+const SNAP_KEEP = { daily: 7, other: 8 };
+async function snapList() { const x = await idbGet('snap:index').catch(() => null); return Array.isArray(x) ? x : []; }
+async function snapshot(reason, daily, pre) {
+  if (readOnly || !S) return null;
+  const json = pre || JSON.stringify(S), n = pre ? JSON.parse(pre).txns.length : S.txns.length, at = Date.now(), key = 'snap:' + at;   // 先同步存下現在的樣子：呼叫的地方接著就會改資料
+  try {
+    await idbSet(key, json);
+    const idx = [{ key, at, reason, n, daily: !!daily }, ...(await snapList())];
+    const keep = [], drop = []; let d = 0, o = 0;
+    for (const x of idx) ((x.daily ? ++d <= SNAP_KEEP.daily : ++o <= SNAP_KEEP.other) ? keep : drop).push(x);
+    await idbSet('snap:index', keep);
+    for (const x of drop) await idbDel(x.key).catch(() => {});
+    return key;
+  } catch (e) { console.warn('snapshot', e); return null; }
+}
+async function dailySnapshot(pre) {
+  if (readOnly || !S || !S.txns.length) return;
+  const td = todayStr(), idx = await snapList();
+  if (!idx.some(x => x.daily && ds(new Date(x.at)) === td)) await snapshot('每天自動', true, pre);
+}
+async function restoreSnapshot(x) {
+  const raw = await idbGet(x.key).catch(() => null);
+  if (!raw) return toast('這份快照讀不到了');
+  const st = JSON.parse(raw);
+  if (!confirm(`還原成 ${new Date(x.at).toLocaleString('zh-TW')} 的快照（${st.txns.length} 筆記錄）？目前的資料會先另存一份快照，之後還可以改回來。`)) return;
+  await snapshot('還原快照前');
+  S = migrate(st); reindex(); await flush(); render(); toast('已還原快照');
+}
+async function snapCard() {
+  const idx = await snapList();
+  const box = h('section', { class: 'card' },
+    h('h2', { text: '手機裡的自動快照' }),
+    h('p', { class: 'note', text: '每天第一次打開 App，以及還原、匯入、補算、清除資料之前，會自動在這支手機留一份快照。手機壞掉或 App 被刪掉時快照也會不見，所以還是要靠雲端備份或備份檔。' }));
+  if (!idx.length) box.append(h('div', { class: 'small muted', text: '還沒有快照。' }));
+  else box.append(h('div', { class: 'list' }, idx.map(x => h('div', { class: 'li' },
+    h('span', { class: 'grow' }, h('div', { text: new Date(x.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '　' + x.reason }), h('div', { class: 'small muted', text: `${x.n} 筆記錄` })),
+    h('button', { class: 'btn sm', onclick: () => restoreSnapshot(x), text: '還原' }),
+    h('button', { class: 'btn sm danger', 'aria-label': '刪除這份快照', onclick: async () => {
+      if (!confirm('刪除這份快照？')) return;
+      await idbDel(x.key).catch(() => {}); await idbSet('snap:index', (await snapList()).filter(y => y.key !== x.key)); render({ keep: true });
+    }, text: '刪除' })))));
+  return box;
+}
+/* 列出 IndexedDB 的 key；清除資料時用來保留快照或雲端設定 */
+function idbKeys() {
+  return idbRetry((db, ok, bad) => { const q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = () => ok(q.result || []); q.onerror = () => bad(q.error); });
+}
+async function idbClearExcept(keepPrefixes) {
+  const keys = await idbKeys();
+  for (const k of keys) if (!keepPrefixes.some(p => String(k).startsWith(p))) await idbDel(k);
+}
+
+/* ============ 雲端自動備份：存到 Wei 自己的 GitHub 私人 repo ============
+   上傳前用「雲端密碼」加密（PBKDF2 → AES-GCM），GitHub 上只看得到亂碼。
+   金鑰、密碼產生的加密鑰匙只存在這支手機的 IndexedDB（cloud:*），不會進備份檔或 public repo。
+   記帳改動後約 30 秒上傳一次；App 切到背景時馬上上傳。每次上傳是一個 commit，GitHub 會留著每個版本。 */
+const CLOUD_FILE = 'ledger.json', CLOUD_ITER = 310000;
+const CLOUD = { cfg: null, key: null, timer: null, busy: false, ready: false };
+const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const b64d = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
+async function cloudDeriveKey(pass, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function zipBytes(u8, unzip) {
+  const Cls = unzip ? window.DecompressionStream : window.CompressionStream;
+  if (!Cls) return null;
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new Cls('gzip'))).arrayBuffer());
+}
+async function cloudSeal(key, salt, iter, obj) {
+  let bytes = new TextEncoder().encode(JSON.stringify(obj)), gz = false;
+  try { const z = await zipBytes(bytes); if (z) { bytes = z; gz = true; } } catch (_) { /* 沒有壓縮也可以 */ }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+  return JSON.stringify({ app: 'gongsi-ledger', kind: 'cloud', v: 1, at: new Date().toISOString(), kdf: { name: 'PBKDF2-SHA256', iter, salt: b64e(salt) }, enc: 'AES-GCM', gz, iv: b64e(iv), data: b64e(ct) });
+}
+async function cloudOpen(text, pass, key) {
+  const f = JSON.parse(text);
+  if (!f || f.kind !== 'cloud' || !f.data) throw new Error('這不是公私分明的雲端備份');
+  const k = key || await cloudDeriveKey(pass, b64d(f.kdf.salt), f.kdf.iter);
+  let bytes;
+  try { bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(f.iv) }, k, b64d(f.data))); }
+  catch (_) { const e = new Error('雲端密碼不對'); e.badPass = true; throw e; }
+  if (f.gz) bytes = await zipBytes(bytes, true);
+  return { obj: JSON.parse(new TextDecoder().decode(bytes)), file: f, key: k };
+}
+async function cloudSealBlob(key, blob) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new Uint8Array(await blob.arrayBuffer())));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+}
+async function cloudOpenBlob(key, u8) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(0, 12) }, key, u8.subarray(12));
+  return new Blob([pt], { type: 'image/jpeg' });
+}
+async function gh(cfg, method, path, body, accept, bin) {
+  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}${path}`, {
+    method, cache: 'no-store',
+    headers: Object.assign({ Authorization: `Bearer ${cfg.token}`, Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}),
+    body: body ? JSON.stringify(body) : undefined });
+  if (accept && accept.includes('raw') && r.ok) return bin ? new Uint8Array(await r.arrayBuffer()) : r.text();
+  const j = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error(ghError(r.status, j)); e.status = r.status; throw e; }
+  return j;
+}
+function ghError(status, j) {
+  if (status === 401) return 'GitHub 金鑰失效或過期，請建一組新的';
+  if (status === 403) return 'GitHub 金鑰沒有寫入這個 repo 的權限（Contents 要選 Read and write）';
+  if (status === 404) return '找不到這個 repo，或金鑰沒有開放這個 repo';
+  if (status === 409 || status === 422) return '雲端的檔案被別的裝置改過';
+  return (j && j.message) || `GitHub 回應 ${status}`;
+}
+async function cloudSaveCfg() { if (CLOUD.cfg) await idbSet('cloud:cfg', CLOUD.cfg).catch(e => console.warn(e)); }
+async function cloudLoad() {
+  try { CLOUD.cfg = await idbGet('cloud:cfg') || null; CLOUD.key = await idbGet('cloud:key') || null; } catch (_) { CLOUD.cfg = null; }
+  CLOUD.ready = true;
+  if (cloudOn() && (S.savedAt || 0) > (CLOUD.cfg.lastSaved || 0)) cloudSchedule(5000);   // 上次關掉前還沒上傳的
+}
+const cloudOn = () => !!(CLOUD.cfg && CLOUD.cfg.on && CLOUD.key && CLOUD.cfg.token && !CLOUD.cfg.conflict);
+function cloudSchedule(ms = 30000) {
+  if (!cloudOn() || readOnly) return;
+  clearTimeout(CLOUD.timer);
+  const gap = Math.max(ms, 60000 - (Date.now() - (CLOUD.cfg.lastTry || 0)));   // 最快一分鐘一次
+  CLOUD.timer = setTimeout(() => cloudUpload(), gap);
+}
+async function cloudUpload(o = {}) {
+  const cfg = CLOUD.cfg;
+  if (!cfg || !CLOUD.key || CLOUD.busy || readOnly || !S) return false;
+  if (!o.force && (!cloudOn() || (S.savedAt || 0) <= (cfg.lastSaved || 0))) return false;
+  if (navigator.onLine === false) { cfg.lastErr = '沒有網路，連上後會自動上傳'; return false; }
+  CLOUD.busy = true; clearTimeout(CLOUD.timer); cfg.lastTry = Date.now();
+  try {
+    await flush();
+    const savedAt = S.savedAt;
+    const text = await cloudSeal(CLOUD.key, b64d(cfg.salt), cfg.iter, { state: S });
+    const body = { message: `備份 ${new Date().toLocaleString('zh-TW', { hour12: false })}`, content: b64e(new TextEncoder().encode(text)) };
+    if (cfg.lastSha) body.sha = cfg.lastSha;
+    let r;
+    try { r = await gh(cfg, 'PUT', '/contents/' + CLOUD_FILE, body); }
+    catch (e) {
+      if (e.status === 409 || e.status === 422) { cfg.conflict = true; cfg.lastErr = '雲端的備份被別支手機改過，自動上傳先暫停'; await cloudSaveCfg(); return false; }
+      throw e;
+    }
+    cfg.lastSha = r.content.sha; cfg.lastAt = Date.now(); cfg.lastSaved = savedAt; cfg.lastErr = null; cfg.lastBytes = text.length;
+    await cloudSaveCfg();
+    await cloudPhotos();
+    if (o.manual) toast('已上傳到雲端');
+    if (U.page === 'backup' || (U.tab === 'settings' && !U.page)) render({ keep: true });
+    return true;
+  } catch (e) {
+    cfg.lastErr = e.message || String(e); await cloudSaveCfg();
+    if (o.manual || !cfg.errShown) { cfg.errShown = true; toast('雲端備份失敗：' + cfg.lastErr); }
+    return false;
+  } finally { CLOUD.busy = false; if (cloudOn() && (S.savedAt || 0) > (cfg.lastSaved || 0)) cloudSchedule(); }
+}
+/* 照片另外存成 photos/<id>.bin（加密），每張只傳一次 */
+async function cloudPhotos() {
+  const cfg = CLOUD.cfg; cfg.sent = cfg.sent || {};
+  const ids = [...new Set(S.txns.flatMap(t => t.photos || []))].filter(id => !cfg.sent[id]).slice(0, 15);
+  for (const id of ids) {
+    const b = await idbGet('img:' + id).catch(() => null); if (!b) continue;
+    const u8 = await cloudSealBlob(CLOUD.key, b);
+    try { await gh(cfg, 'PUT', `/contents/photos/${encodeURIComponent(id)}.bin`, { message: '憑證照片', content: b64e(u8) }); }
+    catch (e) { if (e.status !== 422) throw e; }   // 422：已經傳過了
+    cfg.sent[id] = 1; await cloudSaveCfg();
+  }
+}
+async function cloudDownload(cfg) {
+  const meta = await gh(cfg, 'GET', '/contents/' + CLOUD_FILE).catch(e => { if (e.status === 404) return null; throw e; });
+  if (!meta) return null;
+  const text = await gh(cfg, 'GET', '/contents/' + CLOUD_FILE, null, 'application/vnd.github.raw+json');
+  return { text, sha: meta.sha };
+}
+async function cloudRestore(pass) {
+  const cfg = CLOUD.cfg;
+  const got = await cloudDownload(cfg);
+  if (!got) throw new Error('雲端還沒有備份');
+  const { obj, file, key } = await cloudOpen(got.text, pass, pass ? null : CLOUD.key);
+  const st = obj.state;
+  if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('雲端備份的內容讀不懂');
+  if (!confirm(`雲端備份是 ${new Date(file.at).toLocaleString('zh-TW')} 的，有 ${st.txns.length} 筆記錄。還原會取代這支手機上的 ${S.txns.length} 筆（目前的會先存一份快照），確定？`)) return false;
+  await snapshot('雲端還原前');
+  let miss = 0;
+  for (const id of new Set(st.txns.flatMap(t => t.photos || []))) {
+    if (await idbGet('img:' + id).catch(() => null)) continue;
+    try {
+      const u8 = await gh(cfg, 'GET', `/contents/photos/${encodeURIComponent(id)}.bin`, null, 'application/vnd.github.raw+json', true);
+      await idbSet('img:' + id, await cloudOpenBlob(key, u8)); cfg.sent = cfg.sent || {}; cfg.sent[id] = 1;
+    } catch (_) { miss++; }
+  }
+  CLOUD.key = key; await idbSet('cloud:key', key);
+  cfg.salt = file.kdf.salt; cfg.iter = file.kdf.iter; cfg.lastSha = got.sha; cfg.conflict = false; cfg.lastErr = null;
+  S = migrate(st); reindex(); await flush(); cfg.lastSaved = S.savedAt; cfg.lastAt = Date.now(); await cloudSaveCfg();
+  photoURLs.clear(); render(); toast(miss ? `已從雲端還原，${miss} 張照片沒抓到` : '已從雲端還原');
+  return true;
+}
+function cloudStatusText() {
+  const c = CLOUD.cfg;
+  if (!c || !c.token) return '還沒設定，改動後自動加密存到你的 GitHub';
+  if (c.conflict) return '⚠️ 暫停：雲端被別支手機改過';
+  if (!c.on) return '已暫停';
+  if (!CLOUD.key) return '⚠️ 要重新輸入雲端密碼';
+  if (c.lastErr) return '⚠️ ' + c.lastErr;
+  if (c.expires && c.expires <= addDays(todayStr(), 14)) return `⚠️ GitHub 金鑰 ${c.expires} 到期，請換新的`;
+  return c.lastAt ? `已開啟，上次上傳 ${new Date(c.lastAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '已開啟，還沒上傳過';
+}
+function editCloud() {
+  const c = CLOUD.cfg || {};
+  const inp = (val, ph, type) => h('input', { type: type || 'text', value: val || '', placeholder: ph || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const owner = inp(c.owner, '你的 GitHub 帳號，例如 l46141111');
+  const repo = inp(c.repo || 'gongsi-ledger-backup', 'gongsi-ledger-backup');
+  const token = inp(c.token ? '••••••••' : '', 'github_pat_ 開頭的金鑰', 'password');
+  const exp = inp(c.expires || addDays(todayStr(), 365), '', 'date');
+  const pass1 = inp('', '至少 8 個字，自己記得住', 'password'), pass2 = inp('', '再輸入一次', 'password');
+  const msg = h('div', { class: 'small', style: { marginTop: '6px' } });
+  const steps = h('details', { class: 'note small', open: c.token ? null : true },
+    h('summary', { text: '第一次設定：在 GitHub 要做的兩件事' }),
+    h('ol', { style: { paddingLeft: '18px', margin: '6px 0' } },
+      h('li', { text: '建一個私人 repo：GitHub 右上角「＋」→ New repository，名稱填 gongsi-ledger-backup，選 Private，按 Create repository。' }),
+      h('li', { text: '建一組只能寫這個 repo 的金鑰：頭像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。Expiration 選 1 年；Repository access 選 Only select repositories，挑 gongsi-ledger-backup；Permissions 加 Contents，選 Read and write。產生後複製 github_pat_ 開頭的金鑰貼到下面。' }),
+      h('li', { text: '雲端密碼是你自己設的，用來加密；換手機還原時要用。忘記就打不開雲端備份，請記在安全的地方。' })));
+  const on = h('input', { type: 'checkbox', checked: c.on !== false });
+  const body = h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '記帳改動後大約 30 秒，自動把加密過的資料存到你自己的 GitHub 私人 repo（含憑證照片），每個版本都留著。GitHub 上只看得到亂碼。' }),
+    steps,
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'GitHub 帳號' }), owner), h('label', { class: 'field' }, h('span', { text: 'repo 名稱' }), repo)),
+    h('label', { class: 'field' }, h('span', { text: 'GitHub 金鑰' }), token),
+    h('label', { class: 'field' }, h('span', { text: '金鑰到期日（快到期會提醒）' }), exp),
+    CLOUD.key && c.token ? null : h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '雲端密碼' }), pass1), h('label', { class: 'field' }, h('span', { text: '再輸入一次' }), pass2)),
+    c.token ? h('label', { class: 'li', style: { padding: '8px 0' } }, on, h('span', { class: 'grow', text: '自動上傳' })) : null,
+    msg,
+    h('div', { class: 'row-btns', style: { marginTop: '10px' } },
+      h('button', { class: 'btn primary', onclick: async e => {
+        const btn = e.currentTarget; btn.disabled = true; msg.textContent = '連線到 GitHub…';
+        try { await cloudSetup({ owner: owner.value.trim(), repo: repo.value.trim(), token: token.value.trim() === '••••••••' ? c.token : token.value.trim(), expires: exp.value || null, on: on.checked, pass1: pass1.value, pass2: pass2.value }, msg); }
+        catch (err) { msg.textContent = '⚠️ ' + err.message; }
+        finally { btn.disabled = false; }
+      }, text: c.token ? '儲存' : '開啟雲端備份' }),
+      c.token ? h('button', { class: 'btn', onclick: () => cloudUpload({ force: true, manual: true }), text: '現在上傳' }) : null),
+    c.token ? h('div', { class: 'row-btns', style: { marginTop: '8px' } },
+      h('button', { class: 'btn', onclick: async () => {
+        let pass = null;
+        if (!CLOUD.key) { pass = prompt('輸入雲端密碼'); if (!pass) return; }
+        try { if (await cloudRestore(pass)) closeSheet(); } catch (err) { toast('還原失敗：' + err.message); }
+      }, text: '從雲端還原' }),
+      h('button', { class: 'btn danger', onclick: async () => {
+        if (!confirm('關閉雲端備份並從這支手機刪掉金鑰？GitHub 上已經存的備份不會刪。')) return;
+        await idbDel('cloud:cfg').catch(() => {}); await idbDel('cloud:key').catch(() => {}); CLOUD.cfg = null; CLOUD.key = null; closeSheet(); render({ keep: true }); toast('已關閉雲端備份');
+      }, text: '關閉並刪除金鑰' })) : null,
+    c.conflict ? h('div', { class: 'card', style: { marginTop: '10px' } },
+      h('p', { class: 'note small alert', style: { marginTop: 0 }, text: '雲端的備份在別的地方被改過（可能是另一支手機）。選一個：' }),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn', onclick: async () => { let pass = null; if (!CLOUD.key) { pass = prompt('輸入雲端密碼'); if (!pass) return; } try { if (await cloudRestore(pass)) closeSheet(); } catch (err) { toast(err.message); } }, text: '用雲端的取代這支手機' }),
+        h('button', { class: 'btn', onclick: async () => { const got = await cloudDownload(c).catch(() => null); c.lastSha = got ? got.sha : null; c.conflict = false; await cloudSaveCfg(); await cloudUpload({ force: true, manual: true }); closeSheet(); render({ keep: true }); }, text: '用這支手機的蓋過去' })),
+      h('p', { class: 'note small', style: { marginBottom: 0 }, text: '蓋過去時 GitHub 還是會留著舊版本，需要時可以找回。' })) : null,
+    c.lastAt ? h('p', { class: 'note small', text: cloudStatusText() + (c.lastBytes ? `（${(c.lastBytes / 1048576).toFixed(2)} MB）` : '') }) : null);
+  openSheet('雲端自動備份', body, { tall: true });
+}
+async function cloudSetup(x, msg) {
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(x.owner)) throw new Error('GitHub 帳號格式不對');
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(x.repo)) throw new Error('repo 名稱格式不對');
+  if (!x.token || x.token.length < 20) throw new Error('請貼上 GitHub 金鑰');
+  const needPass = !(CLOUD.key && CLOUD.cfg && CLOUD.cfg.token);
+  if (needPass) { if (x.pass1.length < 8) throw new Error('雲端密碼至少 8 個字'); if (x.pass1 !== x.pass2) throw new Error('兩次雲端密碼不一樣'); }
+  const cfg = Object.assign({}, CLOUD.cfg || {}, { owner: x.owner, repo: x.repo, token: x.token, expires: x.expires, on: x.on !== false });
+  const info = await gh(cfg, 'GET', '');
+  if (!info.private) throw new Error('這個 repo 是公開的，請改成 Private 再設定');
+  if (info.permissions && info.permissions.push === false) throw new Error('這個帳號不能寫入這個 repo');
+  const changedRepo = !CLOUD.cfg || CLOUD.cfg.owner !== x.owner || CLOUD.cfg.repo !== x.repo;
+  if (changedRepo) { cfg.lastSha = null; cfg.sent = {}; cfg.conflict = false; }
+  let key = needPass || changedRepo ? null : CLOUD.key;
+  if (!key) {
+    if (!x.pass1) throw new Error('換了 repo，請輸入雲端密碼');
+    msg.textContent = '檢查雲端有沒有舊的備份…';
+    const got = await cloudDownload(cfg);
+    if (got) {   // 已經有備份（換手機、重裝）：用同一組密碼，並問要用哪一份
+      const r = await cloudOpen(got.text, x.pass1).catch(e => { if (e.badPass) throw new Error('雲端已經有備份，但雲端密碼跟它的不同'); throw e; });
+      key = r.key; cfg.salt = r.file.kdf.salt; cfg.iter = r.file.kdf.iter; cfg.lastSha = got.sha;
+      CLOUD.cfg = cfg; CLOUD.key = key; await idbSet('cloud:key', key); await cloudSaveCfg();
+      const n = (r.obj.state && r.obj.state.txns || []).length;
+      if (confirm(`雲端已經有 ${new Date(r.file.at).toLocaleString('zh-TW')} 的備份（${n} 筆）。\n按「確定」用雲端的還原這支手機；按「取消」用這支手機的資料蓋過去（GitHub 會留著舊版本）。`)) {
+        closeSheet(); await cloudRestore(x.pass1); return;
+      }
+    } else {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      key = await cloudDeriveKey(x.pass1, salt, CLOUD_ITER); cfg.salt = b64e(salt); cfg.iter = CLOUD_ITER;
+    }
+  }
+  CLOUD.cfg = cfg; CLOUD.key = key; cfg.lastErr = null; cfg.errShown = false;
+  await idbSet('cloud:key', key); await cloudSaveCfg();
+  msg.textContent = '上傳中…';
+  const ok = await cloudUpload({ force: true });
+  if (!ok) throw new Error(cfg.lastErr || '上傳失敗');
+  closeSheet(); render({ keep: true }); toast('雲端備份已開啟，之後改動會自動上傳');
 }
 
 /* ============ boot ============ */
@@ -4185,13 +4693,17 @@ async function boot() {
   if (!readOnly && pick && pick === b && a !== b) save();   // localStorage 的比較新：補寫回 IndexedDB
   reindex();
   const f0 = fiscalOf(todayStr()); U.period.y = f0.y; U.period.m = f0.m; U.year = f0.y;
+  const pre = readOnly ? null : JSON.stringify(S);   // 打開 App 時自動記帳、補算之前的樣子，存成當天的快照
+  const usN = () => S.txns.filter(t => t.dcaEst && t.dcaEst.us).length, us0 = usN();
   runRecurring();
   runAnnual();
   if (settleDCA()) save();
+  if (!readOnly && usN() > us0) snapshot('美股定期定額補算前', false, pre);
   autoSettleZero();
   render();
   autoQuotes(0);
   setTimeout(checkUpdate, 1500);
+  if (!readOnly) { cloudLoad().then(() => { if (U.tab === 'settings') render({ keep: true }); }); setTimeout(() => dailySnapshot(pre), 3000); }
   if (S.settings.lock) showLock();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').then(reg => {
@@ -4202,7 +4714,7 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate };
+window.__gongsi = { get S() { return S; }, U, render, CLOUD, cloudSetup, cloudUpload, cloudRestore, cloudLoad, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, editCloud, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding };
 boot();
 })();
 </script>
