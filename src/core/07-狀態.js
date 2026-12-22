@@ -40,7 +40,7 @@ function defaultState() {
   add('per', 'expense', [['🍱', '餐飲'], ['🚌', '交通'], ['🧴', '日用品'], ['🎮', '娛樂'], ['🎴', '收藏'], ['🏠', '居住'], ['📱', '電信網路'], ['👕', '服飾'], ['📚', '學業'], ['💊', '醫療'], ['🎁', '人情'], ['🧩', '其他']]);
   add('per', 'income', [['💼', '薪資'], ['🎓', '獎助學金'], ['📈', '投資收益'], ['🧧', '其他收入']]);
   return {
-    v: 2, accounts, categories, txns: [], recurring: [], annual: [], imports: [], rules: defaultRules(), goals: [], lines: DEFAULT_LINES(), holdings: [], quotes: {},
+    v: 2, accounts, categories, txns: [], recurring: [], annual: [], imports: [], rules: defaultRules(), goals: [], lines: DEFAULT_LINES(), holdings: [], quotes: {}, templates: [], orders: [], einv: null,
     budgets: { perTotal: 0, bizGoal: 0, cat: {}, custom: [] },
     settings: { hide: false, lastBackup: null, last: {}, lastScope: 'per', onboarded: false, monthStart: 1, weekStart: 0, lock: null, remindDays: 5, settleFrom: `${new Date().getFullYear()}-01-01` }
   };
@@ -52,6 +52,9 @@ function migrate(s) {
   if (!Array.isArray(s.budgets.custom)) s.budgets.custom = [];
   if (!Array.isArray(s.goals)) s.goals = [];
   if (!Array.isArray(s.annual)) s.annual = [];
+  if (!Array.isArray(s.templates)) s.templates = [];
+  if (!Array.isArray(s.orders)) s.orders = [];
+  if (s.einv && !Array.isArray(s.einv.skip)) s.einv.skip = [];
   s.settings = Object.assign({}, d.settings, s.settings);
   s.accounts.forEach(a => { if (a.exclude == null) a.exclude = false; if (a.initial == null) a.initial = 0; if (!a.owner) a.owner = 'per'; });
   if (!Array.isArray(s.lines) || !s.lines.length) s.lines = DEFAULT_LINES();
@@ -79,6 +82,10 @@ function migrate(s) {
     for (const hd of s.holdings || []) if (hd.dca && hd.dca.fee === 1) hd.dca.fee = 0;
     for (const hd of s.holdings || []) if (hd.dca) delete hd.dca.px;
     s.settings.dcaFee0 = true;
+  }
+  if (s.settings && !s.settings.dcaUS212) {   // 2.12：照 VOO 成交通知，股數算到小數點後 5 位
+    for (const hd of s.holdings || []) if (hd.mkt === 'us' && hd.dca && (hd.dca.dp == null || +hd.dca.dp === 4)) hd.dca.dp = 5;
+    s.settings.dcaUS212 = true;
   }
   if (s.settings && !s.settings.inv1) {
     const hc = new Set((s.holdings || []).map(h => h.cat).filter(Boolean));

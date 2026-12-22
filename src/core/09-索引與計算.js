@@ -120,6 +120,9 @@ function advanceReminders() {
   if (moved) save();
   return moved;
 }
+const instNote = (b, k, n) => `${b ? b + ' ' : ''}分期 ${k}/${n}`;
+/* 分期付款：第一期放零頭，其他每期一樣；之後每期到期日自動記到同一張卡 */
+function instPlan(total, n) { const per = Math.floor(total / n); return per > 0 ? { per, first: r2(total - per * (n - 1)) } : null; }
 function runRecurring() {
   const today = todayStr(); let n = 0;
   advanceReminders();
@@ -130,6 +133,8 @@ function runRecurring() {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
       if (r.ven) t.ven = r.ven;
+      if (r.line && t.type !== 'transfer') t.line = r.line;
+      if (r.inst) { const k = r.inst.k || 1; t.inst = { id: r.inst.id, k, n: r.inst.n, total: r.inst.total }; t.note = instNote(r.note, k, r.inst.n); r.inst.k = k + 1; }
       if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount);
         const f = S.quotes.FX_USDTWD; if (hd.mkt === 'us' && f && f.p > 0 && Date.now() - (f.at || 0) < 4 * 864e5) t.fx = f.p; } }
       S.txns.push(t);

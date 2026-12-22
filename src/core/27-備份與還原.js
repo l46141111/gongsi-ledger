@@ -30,6 +30,77 @@ function exportTxCSV(list, name) {
   for (const t of (list || sortTx(S.txns.slice())).slice().reverse()) rows.push([t.date, KIND[t.type], t.type === 'transfer' ? '' : SCOPE[scopeOf(t)], t.type === 'transfer' ? '' : catName(t.cat), t.amount, accName(t.acc), t.to ? accName(t.to) : '', t.note, t.photos ? t.photos.length : 0]);
   shareOrDownload(new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }), name || `公私分明明細-${todayStr().replace(/-/g, '')}.csv`);
 }
+/* 報稅用年度報表：一律用 1/1–12/31（跟財務月份設定無關），工作室收入、成本，個人收入，可列舉扣除的參考 */
+const DEDUCT_RE = /醫療|醫藥|看診|保險|保費|捐|奉獻|房租|租金/;
+function taxData(y) {
+  const list = inRange([`${y}-01-01`, `${y}-12-31`]);
+  const sum = summarize(list);
+  const months = [...Array(12)].map((_, i) => summarize(list.filter(t => +t.date.slice(5, 7) === i + 1)));
+  const counted = list.filter(t => t.type !== 'transfer' && !sepOf(t) && !isInvest(t));
+  const rows = (scope, kind, filt) => {
+    const m = new Map();
+    for (const t of counted) if (t.type === kind && scopeOf(t) === scope && (!filt || filt(t))) { const e = m.get(t.cat) || { cat: t.cat, amt: 0, n: 0 }; e.amt += t.amount; e.n++; m.set(t.cat, e); }
+    return [...m.values()].filter(e => Math.abs(e.amt) > 0.005).sort((a, b) => b.amt - a.amt);
+  };
+  const deduct = rows('per', 'expense', t => DEDUCT_RE.test(catName(t.cat)));
+  const noPhoto = counted.filter(t => scopeOf(t) === 'biz' && t.type === 'expense' && !(t.photos && t.photos.length)).length;
+  return { y, list, counted, sum, months, bizInc: rows('biz', 'income'), bizExp: rows('biz', 'expense'), perInc: rows('per', 'income'), deduct, noPhoto };
+}
+function taxReportEl(d) {
+  const b = d.sum.biz, pr = b.inc - b.exp;
+  const tbl = (head, rows, foot) => h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { text: x })))), h('tbody', {}, rows, foot || null)));
+  const catRows = (list, total) => list.map(e => h('tr', {}, h('td', { text: catName(e.cat) }), h('td', { text: String(e.n) }), h('td', { text: money(e.amt) }), h('td', { text: total ? Math.round(e.amt / total * 1000) / 10 + '%' : '—' })));
+  const totRow = (label, v) => h('tr', { class: 'total' }, h('td', { text: label }), h('td'), h('td', { text: money(v) }), h('td'));
+  const sec = (title, ...kids) => h('section', { class: 'card tax-sec' }, h('div', { class: 'sec-title', style: { marginTop: 0 }, text: title }), ...kids);
+  const empty = h('div', { class: 'muted small', text: '沒有記錄' });
+  const lines = [...b.byLine.entries()].filter(([, v]) => v.inc || v.exp);
+  return h('div', { class: 'stack tax-report' },
+    h('div', { class: 'tax-head' }, h('b', { text: `${d.y} 年度收支報表` }), h('div', { class: 'small muted', text: `期間 ${d.y}/1/1 – ${d.y}/12/31，印出日期 ${todayStr().replace(/-/g, '/')}` })),
+    h('div', { class: 'kpis' }, kpi('工作室收入', money(b.inc), 'inc'), kpi('工作室成本', money(b.exp), 'exp'), kpi('工作室淨利', money(pr, { sign: true }), pr < 0 ? 'neg' : 'pos')),
+    sec('工作室收入（依管道）', d.bizInc.length ? tbl(['管道', '筆數', '金額', '占比'], catRows(d.bizInc, b.inc), totRow('合計', b.inc)) : empty),
+    sec('工作室成本（依類別）', d.bizExp.length ? tbl(['類別', '筆數', '金額', '占比'], catRows(d.bizExp, b.exp), totRow('合計', b.exp)) : empty,
+      d.noPhoto ? h('p', { class: 'note small', style: { margin: '6px 0 0' }, text: `有 ${d.noPhoto} 筆工作室成本沒有附憑證照片。` }) : null),
+    lines.length > 1 ? sec('各事業線', tbl(['事業線', '收入', '成本', '淨利'], lines.map(([id, v]) => h('tr', {}, h('td', { text: lineName(id) || '—' }), h('td', { text: money(v.inc) }), h('td', { text: money(v.exp) }), h('td', { text: money(v.inc - v.exp, { sign: true }) }))))) : null,
+    sec('工作室每月', tbl(['月份', '收入', '成本', '淨利'], d.months.map((m, i) => h('tr', {}, h('td', { text: `${i + 1} 月` }), h('td', { text: money(m.biz.inc) }), h('td', { text: money(m.biz.exp) }), h('td', { text: money(m.biz.inc - m.biz.exp, { sign: true }) }))),
+      h('tr', { class: 'total' }, h('td', { text: '全年' }), h('td', { text: money(b.inc) }), h('td', { text: money(b.exp) }), h('td', { text: money(pr, { sign: true }) })))),
+    sec('個人收入（依類別）', d.perInc.length ? tbl(['類別', '筆數', '金額', '占比'], catRows(d.perInc, d.sum.per.inc), totRow('合計', d.sum.per.inc)) : empty),
+    sec('可能用得到的扣除額參考', d.deduct.length ? tbl(['類別', '筆數', '金額', '占比'], catRows(d.deduct, d.deduct.reduce((s, e) => s + e.amt, 0))) : h('div', { class: 'muted small', text: '沒有醫療、保險、捐贈、房租這類類別的支出。' }),
+      h('p', { class: 'note small', style: { margin: '6px 0 0' }, text: '只列名字有醫療、保險、捐贈、房租的類別。能不能扣、要哪些收據，以國稅局的規定為準。' })),
+    h('p', { class: 'note small', text: '這是從記帳整理出來的數字，不是報稅建議。轉帳、投資項目（另計）和股票定期定額不算在收支裡。' }));
+}
+function openTaxReport(y) {
+  const box = h('div');
+  const draw = () => {
+    const d = taxData(y), report = taxReportEl(d);
+    box.replaceChildren(
+      h('div', { class: 'yr-nav', style: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '10px' } },
+        h('button', { class: 'icon-btn', 'aria-label': '前一年', onclick: () => { y--; draw(); }, text: '‹' }), h('b', { text: `${y} 年` }),
+        h('button', { class: 'icon-btn', 'aria-label': '下一年', disabled: y >= new Date().getFullYear() ? true : null, onclick: () => { y++; draw(); }, text: '›' })),
+      h('div', { class: 'row-btns', style: { marginBottom: '10px' } },
+        h('button', { class: 'btn primary', onclick: () => printReport(taxReportEl(d)), text: '列印／存成 PDF' }),
+        h('button', { class: 'btn', onclick: () => exportTaxCSV(d), text: '下載明細 CSV' })),
+      report);
+  };
+  draw();
+  openSheet('報稅用年度報表', box, { tall: true });
+}
+function printReport(el) {
+  if (S.settings.hide) return toast('先關掉「隱藏金額」再列印');
+  let root = $('#print-root'); if (!root) { root = h('div', { id: 'print-root' }); document.body.append(root); }
+  root.replaceChildren(el);
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); root.replaceChildren(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => { try { window.print(); } catch (e) { done(); toast('這個畫面不能列印，請用 Safari 開 App 再試'); } }, 50);
+  setTimeout(() => { if (document.body.classList.contains('printing') && !window.matchMedia('print').matches) done(); }, 60000);
+}
+function exportTaxCSV(d) {
+  const rows = [['日期', '收入或成本', '事業線', '類別', '金額', '帳戶', '備註', '憑證張數']];
+  for (const t of sortTx(d.counted.filter(t => scopeOf(t) === 'biz')).slice().reverse()) rows.push([t.date, t.type === 'income' ? '收入' : '成本', lineName(lineOf(t)), catName(t.cat), t.amount, accName(t.acc), t.note, t.photos ? t.photos.length : 0]);
+  rows.push([], ['工作室收入', '', '', '', r2(d.sum.biz.inc)], ['工作室成本', '', '', '', r2(d.sum.biz.exp)], ['工作室淨利', '', '', '', r2(d.sum.biz.inc - d.sum.biz.exp)]);
+  shareOrDownload(new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }), `公私分明-${d.y}年度工作室明細.csv`);
+}
+const taxYearDefault = () => { const n = new Date(); return n.getMonth() < 6 ? n.getFullYear() - 1 : n.getFullYear(); };
 function exportYearCSV(y, months) {
   const rows = [['月份', '工作室收入', '工作室成本', '工作室損益', '個人支出', '個人收入']];
   months.forEach((s, i) => rows.push([`${y}-${pad(i + 1)}`, r2(s.biz.inc), r2(s.biz.exp), r2(s.biz.inc - s.biz.exp), r2(s.per.exp), r2(s.per.inc)]));

@@ -28,7 +28,16 @@ const DCA_FEE = 0;
 const dcaWhole = hd => !!hd && hd.mkt !== 'us' && !(hd.dca && hd.dca.whole === false);
 /* 美股定期定額：台幣扣款換成美元，扣掉手續費後買小數股（取到小數點後幾位，捨去），剩下的退回。
    自動記帳時用當時的股價和匯率估，使用者可依扣款結果通知改成實際數字。 */
-const DCA_US_DP = 4;
+const DCA_US_DP = 5;
+/* 照 VOO 12/14 成交通知（申購 NT$1,500 → 成交金額 US$43.00、股數 0.06612、手續費 US$0.04、實扣 NT$1,426）推出來的規則：
+   成交金額 = 扣款金額換成美元、先預留一點（匯率和股價變動），取到整數美元；股數 = 成交金額 ÷ 成交價，四捨五入到小數點後 5 位；
+   手續費 = 成交金額 × 0.1%（取到分）；實扣台幣 = (成交金額 + 手續費) × 匯率，剩下的退回。預留幾 % 只有一張通知，先用 4%。 */
+const DCA_US_RULE = { dp: 5, step: 1, reserve: 4, feePct: 0.1, feeUsd: 0 };
+const dcaUSRule = hd => {
+  const d = (hd && hd.dca) || {}, R = DCA_US_RULE, n = (v, def) => v != null && v !== '' && +v >= 0 ? +v : def;
+  return { dp: dcaUSDp(hd), step: n(d.step, R.step) || R.step, reserve: n(d.reserve, R.reserve), feePct: n(d.feePct, R.feePct), feeUsd: n(d.feeUsd, R.feeUsd) };
+};
+const ruleKey = r => [r.dp, r.step, r.reserve, r.feePct, r.feeUsd].join('/');
 const dcaUS = hd => !!hd && hd.mkt === 'us' && !(hd.dca && hd.dca.whole === false);
 const dcaUSDp = hd => hd && hd.dca && hd.dca.dp != null && +hd.dca.dp >= 0 ? Math.min(8, Math.floor(+hd.dca.dp)) : DCA_US_DP;
 const dcaUSFee = hd => hd && hd.dca && hd.dca.feeUsd != null && +hd.dca.feeUsd >= 0 ? +hd.dca.feeUsd : 0;
@@ -42,11 +51,18 @@ function dcaUSPrice(hd, t) {
   if (q && q.p > 0 && f && f.p > 0 && qt && Math.abs(Date.parse(t.date + 'T12:00:00Z') - qt) < 5 * 864e5) return { px: q.p, fx: t.fx > 0 ? t.fx : f.p, src: 'quote' };
   return null;
 }
-function dcaUSCalc(planned, px, fx, fee, dp) {
-  const k = 10 ** dp, shares = Math.floor((planned / fx - fee) / px * k + 1e-7) / k;
+function dcaUSCalc(planned, px, fx, R) {
+  if (typeof R !== 'object') R = Object.assign({}, DCA_US_RULE, { feeUsd: +R || 0, dp: arguments[4] != null ? arguments[4] : DCA_US_RULE.dp });
+  const step = R.step > 0 ? R.step : 1;
+  let trade = Math.floor(planned / (fx * (1 + R.reserve / 100)) / step + 1e-7) * step;
+  const feeOf = v => Math.round((v * R.feePct / 100 + R.feeUsd) * 100) / 100;
+  while (trade > 0 && (trade + feeOf(trade)) * fx > planned + 1e-6) trade = trade - step;   // 預留設成 0 時，連手續費也要扣得到
+  trade = Math.round(trade * 100) / 100;
+  if (!(trade > 0)) return null;
+  const k = 10 ** R.dp, shares = Math.round(trade / px * k) / k;
   if (!(shares > 0)) return null;
-  const usd = Math.round((shares * px + fee) * 100) / 100;
-  return { shares, usd, amount: Math.min(planned, Math.round(usd * fx)) };
+  const fee = feeOf(trade), usd = Math.round((trade + fee) * 100) / 100;
+  return { shares, trade, fee, usd, amount: Math.min(planned, Math.round(usd * fx)) };
 }
 const dcaFee = hd => hd && hd.dca && hd.dca.fee != null && +hd.dca.fee >= 0 ? +hd.dca.fee : DCA_FEE;
 const pxTxt = v => (+v).toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -85,11 +101,11 @@ function settleDCA() {
     }
     if (dcaUS(hd)) {
       const got = dcaUSPrice(hd, t); if (!got) continue;
-      const fee = dcaUSFee(hd), dp = dcaUSDp(hd), c = dcaUSCalc(planned, got.px, got.fx, fee, dp); if (!c) continue;
+      const R = dcaUSRule(hd), rk = ruleKey(R), c = dcaUSCalc(planned, got.px, got.fx, R); if (!c) continue;
       const e = t.dcaEst;
-      if (e && e.us && e.px === got.px && e.fx === got.fx && e.fee === fee && e.dp === dp && e.shares === c.shares && t.amount === c.amount) continue;
+      if (e && e.us && e.px === got.px && e.fx === got.fx && e.rk === rk && e.shares === c.shares && t.amount === c.amount) continue;
       t.amount = c.amount; t.sh = c.shares; t.usd = c.usd; t.fx = got.fx;
-      t.dcaEst = { planned, us: true, day: t.date, px: got.px, fx: got.fx, src: got.src, fee, dp, shares: c.shares, usd: c.usd, est: true };
+      t.dcaEst = { planned, us: true, day: t.date, px: got.px, fx: got.fx, src: got.src, fee: c.fee, trade: c.trade, dp: R.dp, rk, shares: c.shares, usd: c.usd, est: true };
       n++; continue;
     }
     const got = dcaDayPrice(hd, t.date); if (!got) continue;
@@ -433,11 +449,16 @@ function editHolding(hd0) {
     h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '照元大的扣款結果通知：股數 = 扣款金額 ÷ 前一天收盤價（取整數），成交價接近當天均價，剩下的退回。實際成交價不公開，App 用證交所的均價估；跟通知不同時，點那筆記錄改成實際數字。' }));
   const usWhole = h('input', { type: 'checkbox', checked: hd.dca.whole !== false });
   const dpSel = h('select', { 'aria-label': '買到小數點後幾位' }, [0, 1, 2, 3, 4, 5, 6].map(k => h('option', { value: k, selected: dcaUSDp(hd) === k ? true : null, text: k ? `小數點後 ${k} 位` : '只買整股' })));
-  const feeUs = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: hd.dca.feeUsd != null ? hd.dca.feeUsd : '', placeholder: '0' });
+  const feeUs = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: hd.dca.feeUsd != null ? hd.dca.feeUsd : '', placeholder: '0', 'aria-label': '另加手續費（美元）' });
+  const R0 = dcaUSRule(hd);
+  const stepSel = h('select', { 'aria-label': '成交金額取到' }, [[1, '整數美元'], [0.01, '美分']].map(([v, l]) => h('option', { value: v, selected: R0.step === v ? true : null, text: l })));
+  const resIn = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: R0.reserve, 'aria-label': '預留幾 %' });
+  const feePctIn = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: R0.feePct, 'aria-label': '手續費 %' });
   usOpts = h('div', { hidden: mkt !== 'us' ? true : null },
     h('label', { class: 'li', style: { padding: '8px 0' } }, usWhole, h('span', { class: 'grow' }, h('div', { text: '算買到的股數，零頭退回' }), h('div', { class: 'small muted', text: '記實際花掉的錢，不是扣款金額' }))),
-    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '股數算到' }), dpSel), h('label', { class: 'field' }, h('span', { text: '每次手續費（美元）' }), feeUs)),
-    h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '台幣扣款換成美元、扣掉手續費後買股，股數取到設定的位數（捨去），剩下的退回。App 用當時的股價和匯率估；跟扣款結果通知不同時，點那筆記錄改成實際數字。' }));
+    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '股數算到' }), dpSel), h('label', { class: 'field' }, h('span', { text: '成交金額取到' }), stepSel)),
+    h('div', { class: 'fgrid3' }, h('label', { class: 'field' }, h('span', { text: '預留 %' }), resIn), h('label', { class: 'field' }, h('span', { text: '手續費 %' }), feePctIn), h('label', { class: 'field' }, h('span', { text: '另加（美元）' }), feeUs)),
+    h('p', { class: 'note small', style: { margin: '0 0 4px' }, text: '照成交通知的算法：台幣扣款換成美元、先預留一點，取到整數美元當成交金額；股數 = 成交金額 ÷ 成交價（四捨五入）；手續費照 %；實扣 = (成交金額 + 手續費) × 匯率，剩下的退回。App 用當時的股價和匯率估，跟通知不同時，點那筆記錄照通知填。' }));
   const x0 = holdingStats(hd0 || hd);
   const shares = h('input', { type: 'number', inputmode: 'decimal', step: 'any', value: hd.base ? hd.base.shares : '', placeholder: hd.base && x0.buys ? `App 估算現在約 ${Math.round(x0.shares * 1000) / 1000}` : '例如 120' });
   const fx0 = fxNow(), b0 = hd.base;
@@ -475,7 +496,7 @@ function editHolding(hd0) {
         hd.cat = cat.value || ensureCat('per', 'expense', 'ETF', '📈');
         { const hc = S.categories.find(c => c.id === hd.cat); if (hc) hc.invest = true; }
         hd.dca = mkt === 'us'
-          ? { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: usWhole.checked, dp: +dpSel.value, feeUsd: feeUs.value.trim() === '' ? 0 : Math.max(0, +feeUs.value), fee: hd.dca.fee }
+          ? { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: usWhole.checked, dp: +dpSel.value, feeUsd: feeUs.value.trim() === '' ? 0 : Math.max(0, +feeUs.value), step: +stepSel.value, reserve: Math.max(0, +resIn.value || 0), feePct: Math.max(0, +feePctIn.value || 0), fee: hd.dca.fee }
           : { days: dl, amount: dl.length ? a : 0, on: on.checked, whole: whole.checked, fee: feeIn.value.trim() === '' ? DCA_FEE : Math.max(0, +feeIn.value) };
         const shv = shares.value.trim(), cv = cost.value.trim();
         const prevB = hd0 && hd0.base ? hd0.base : null;
