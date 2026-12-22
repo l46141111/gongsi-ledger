@@ -138,7 +138,7 @@ async function cloudRestore(pass) {
   }
   CLOUD.key = key; await idbSet('cloud:key', key);
   cfg.salt = file.kdf.salt; cfg.iter = file.kdf.iter; cfg.lastSha = got.sha; cfg.conflict = false; cfg.lastErr = null;
-  S = migrate(st); reindex(); await flush(); cfg.lastSaved = S.savedAt; cfg.lastAt = Date.now(); await cloudSaveCfg();
+  S = keepLock(migrate(st)); reindex(); await flush(); cfg.lastSaved = S.savedAt; cfg.lastAt = Date.now(); await cloudSaveCfg();
   photoURLs.clear(); render(); toast(miss ? `已從雲端還原，${miss} 張照片沒抓到` : '已從雲端還原');
   return true;
 }
@@ -259,6 +259,10 @@ async function boot() {
   } else {
     try { S = pick ? migrate(pick) : defaultState(); } catch (e) { console.error(e); readOnly = true; S = defaultState(); setTimeout(() => toast('資料讀取失敗，請把 App 滑掉再打開'), 400); }
   }
+  if (!readOnly && pick && (pick.txns || []).length) {
+    const raw = pick === a ? fromIdb : fromLs;   // 還沒被新版改過的原始資料
+    idbGet('app:ver').then(async v => { if (v !== APP_VERSION && await snapshot(`更新到 v${APP_VERSION} 前`, false, raw)) await idbSet('app:ver', APP_VERSION); }).catch(e => console.warn(e));
+  }
   if (!readOnly && pick && pick === b && a !== b) save();   // localStorage 的比較新：補寫回 IndexedDB
   reindex();
   const f0 = fiscalOf(todayStr()); U.period.y = f0.y; U.period.m = f0.m; U.year = f0.y;
@@ -283,6 +287,6 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, CLOUD, cloudSetup, cloudUpload, cloudRestore, cloudLoad, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, editCloud, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding };
+window.__gongsi = { get S() { return S; }, U, render, CLOUD, cloudSetup, cloudUpload, cloudRestore, cloudLoad, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, editCloud, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch };
 boot();
 })();

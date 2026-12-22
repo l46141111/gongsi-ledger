@@ -29,6 +29,14 @@
 .ed-types .seg button{padding:8px 4px}
 .line-pick{display:flex;align-items:center;gap:8px;margin:-2px 0 8px}
 .line-pick .accs{margin:0;padding:0;flex:1}
+.tpl-row .chip.tpl{max-width:70vw}
+.tax-head{text-align:center}
+.tax-head b{font-size:18px}
+#print-root{display:none}
+@media print{body.printing>*:not(#print-root){display:none!important}body.printing #print-root{display:block;color:#000;background:#fff;padding:0}#print-root .card{box-shadow:none;border:1px solid #ccc;break-inside:avoid;margin-bottom:10px}#print-root .tbl-wrap{overflow:visible}#print-root table{width:100%}}
+.tpl-row .chip.tpl .ellip{max-width:9em}
+.tpl-row .chip.tpl b{font-weight:600}
+.tpl-row .chip.tpl.auto{border-style:dashed}
 .lbl-inline{font-size:12.5px;color:var(--ink-2);flex:none}
 .keypad .kp-acc,.kp-date{grid-column:span 2;height:38px;border-radius:12px;background:rgba(255,255,255,.16);color:#fff;font-family:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;position:relative;overflow:hidden;white-space:nowrap;min-width:0;box-shadow:none}
 .keypad .kp-acc[hidden]{display:none}
@@ -105,6 +113,8 @@ tr.cur td:first-child{font-weight:700}
 
 /* ---------- lock ---------- */
 #lock{position:fixed;inset:0;z-index:100;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+#forgot{position:absolute;inset:0;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:calc(var(--safe-t) + 16px) 16px calc(var(--safe-b) + 16px);overflow-y:auto}
+#forgot .card{width:100%;max-width:420px;margin:auto}
 #lock .dots{display:flex;gap:12px;height:18px}
 #lock .dots i{width:13px;height:13px;border-radius:50%;border:2px solid var(--ink-2)}
 #lock .dots i.on{background:var(--ink);border-color:var(--ink)}

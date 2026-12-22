@@ -11,7 +11,7 @@ const accName = id => { const a = accMap.get(id); return a ? a.name : '（已刪
 const sortedCats = (scope, kind, withArchived) => S.categories.filter(c => c.scope === scope && c.kind === kind && (withArchived || !c.archived)).sort((a, b) => a.order - b.order);
 const liveAccounts = () => S.accounts.filter(a => !a.archived).sort((a, b) => a.order - b.order);
 
-/* 投資項目（例如高雄轉交廚）是另外一包錢：媽媽給的資金、轉進去的錢、還款和利息都「另計」，
+/* 投資項目（例如入股別人的店）是另外一包錢：別人給的資金、轉進去的錢、還款和利息都「另計」，
    不算進收入、支出、結餘、圖表、預算和淨資產，只在投資項目卡片看 */
 const isVenAcc = id => { const a = accMap.get(id); return !!a && a.type === 'venture'; };
 const sepOf = t => (t.ven && accMap.has(t.ven) ? t.ven : null) || (isVenAcc(t.acc) ? t.acc : null) || (t.type === 'transfer' && isVenAcc(t.to) ? t.to : null);
@@ -58,7 +58,6 @@ function fiscalOf(date) {
   if (s > 1 && d >= s) return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
   return { y, m };
 }
-const periodLabel = p => p.mode === 'year' ? `${p.y} 年` : `${p.y} 年 ${p.m} 月`;
 const rangeLabel = ([a, b]) => `${+a.slice(5, 7)}/${+a.slice(8)} – ${+b.slice(5, 7)}/${+b.slice(8)}`;
 function customSpent(cb, list) {
   const set = new Set(cb.cats || []);
@@ -120,6 +119,9 @@ function advanceReminders() {
   if (moved) save();
   return moved;
 }
+const instNote = (b, k, n) => `${b ? b + ' ' : ''}分期 ${k}/${n}`;
+/* 分期付款：第一期放零頭，其他每期一樣；之後每期到期日自動記到同一張卡 */
+function instPlan(total, n) { const per = Math.floor(total / n); return per > 0 ? { per, first: r2(total - per * (n - 1)) } : null; }
 function runRecurring() {
   const today = todayStr(); let n = 0;
   advanceReminders();
@@ -130,6 +132,8 @@ function runRecurring() {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
       if (r.ven) t.ven = r.ven;
+      if (r.line && t.type !== 'transfer') t.line = r.line;
+      if (r.inst) { const k = r.inst.k || 1; t.inst = { id: r.inst.id, k, n: r.inst.n, total: r.inst.total }; t.note = instNote(r.note, k, r.inst.n); r.inst.k = k + 1; }
       if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount);
         const f = S.quotes.FX_USDTWD; if (hd.mkt === 'us' && f && f.p > 0 && Date.now() - (f.at || 0) < 4 * 864e5) t.fx = f.p; } }
       S.txns.push(t);

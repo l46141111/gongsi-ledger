@@ -100,7 +100,7 @@ function render(o = {}) {
   if (U.tab === 'cash' || U.tab === 'year') { U.chartTab = U.tab; U.tab = 'charts'; }
   const y = $('#view').scrollTop;
   renderTop();
-  const views = { stocks: viewStocks, lines: viewLines, home: viewHome, wallet: viewWallet, charts: viewCharts, annual: viewAnnual, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup };
+  const views = { stocks: viewStocks, lines: viewLines, home: viewHome, wallet: viewWallet, charts: viewCharts, annual: viewAnnual, settings: viewSettings, accounts: viewAccounts, categories: viewCategories, budget: viewBudget, recurring: viewRecurring, import: viewImport, backup: viewBackup, templates: viewTemplates, orders: viewOrders, einv: viewEinv };
   const key = U.page || U.tab;
   document.body.classList.toggle('home', key === 'home' || key === 'wallet');
   if (key === 'home' || key === 'wallet') {   // 深色底帶延伸到標題列下方 150px（扣掉瀏海那段）

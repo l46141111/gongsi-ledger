@@ -12,6 +12,7 @@ function viewYear() {
   const b = sum.biz, pr = b.inc - b.exp, margin = b.inc > 0 ? Math.round(pr / b.inc * 1000) / 10 : null;
   const startBal = balances(addDays(yr[0], -1)), endBal = balances(yr[1]);
   const nw0 = netWorth(startBal), nw1 = netWorth(endBal);
+  wrap.append(h('button', { class: 'btn block', onclick: () => openTaxReport(y), text: `🧾 ${y} 年報稅用報表（可列印）` }));
   if ((S.settings.monthStart || 1) > 1) wrap.append(h('div', { class: 'small muted', style: { textAlign: 'center' }, text: `財務年度 ${rangeLabel(yr)}（${yr[0].slice(0, 4)}–${yr[1].slice(0, 4)}）` }));
 
   wrap.append(h('div', { class: 'grid2' },

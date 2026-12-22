@@ -378,12 +378,16 @@ function undoImport(im) {
    照片不另外複製：快照還原後，已經刪掉的照片不會回來。 */
 const SNAP_KEEP = { daily: 7, other: 8 };
 async function snapList() { const x = await idbGet('snap:index').catch(() => null); return Array.isArray(x) ? x : []; }
-async function snapshot(reason, daily, pre) {
-  if (readOnly || !S) return null;
-  const json = pre || JSON.stringify(S), n = pre ? JSON.parse(pre).txns.length : S.txns.length, at = Date.now(), key = 'snap:' + at;   // 先同步存下現在的樣子：呼叫的地方接著就會改資料
+let snapQ = Promise.resolve();   // 一份一份存：同時存兩份會互相蓋掉清單
+function snapshot(reason, daily, pre) {
+  if (readOnly || !S) return Promise.resolve(null);
+  const json = pre || JSON.stringify(S), n = pre ? JSON.parse(pre).txns.length : S.txns.length, at = Date.now(), key = 'snap:' + at + '-' + uid();   // 先同步存下現在的樣子：呼叫的地方接著就會改資料
+  return snapQ = snapQ.then(() => snapWrite(key, json, { key, at, reason, n, daily: !!daily }));
+}
+async function snapWrite(key, json, item) {
   try {
     await idbSet(key, json);
-    const idx = [{ key, at, reason, n, daily: !!daily }, ...(await snapList())];
+    const idx = [item, ...(await snapList())];
     const keep = [], drop = []; let d = 0, o = 0;
     for (const x of idx) ((x.daily ? ++d <= SNAP_KEEP.daily : ++o <= SNAP_KEEP.other) ? keep : drop).push(x);
     await idbSet('snap:index', keep);
@@ -396,13 +400,14 @@ async function dailySnapshot(pre) {
   const td = todayStr(), idx = await snapList();
   if (!idx.some(x => x.daily && ds(new Date(x.at)) === td)) await snapshot('每天自動', true, pre);
 }
+const keepLock = next => { next.settings.lock = (S && S.settings.lock) || null; return next; };   // App 鎖跟著這支手機走：還原舊資料不會把舊密碼帶回來（不然忘記密碼的人還原後又被鎖住）
 async function restoreSnapshot(x) {
   const raw = await idbGet(x.key).catch(() => null);
   if (!raw) return toast('這份快照讀不到了');
   const st = JSON.parse(raw);
   if (!confirm(`還原成 ${new Date(x.at).toLocaleString('zh-TW')} 的快照（${st.txns.length} 筆記錄）？目前的資料會先另存一份快照，之後還可以改回來。`)) return;
   await snapshot('還原快照前');
-  S = migrate(st); reindex(); await flush(); render(); toast('已還原快照');
+  S = keepLock(migrate(st)); reindex(); await flush(); render(); toast('已還原快照');
 }
 async function snapCard() {
   const idx = await snapList();

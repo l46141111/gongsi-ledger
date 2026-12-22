@@ -37,7 +37,7 @@ async function editLock() {
   const L = S.settings.lock;
   const bio = await bioAvailable();
   const body = h('div', {},
-    h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼只能清除資料再用備份還原，所以請先備份。' }));
+    h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼時，要先存下一份上鎖的備份檔，才能清除資料重新開始。那份檔案要用原本的密碼打開。' }));
   if (!L) {
     body.append(h('button', { class: 'btn primary block', onclick: () => askPin('設定密碼', p1 => askPin('再輸入一次', async p2 => {
       if (p1 !== p2) return toast('兩次密碼不一樣');
@@ -60,6 +60,30 @@ async function editLock() {
   }
   openSheet('App 鎖', body);
 }
+/* 忘記密碼：先存一份上鎖的備份檔，存好才能按清除。備份檔要用原本的密碼才打得開，所以撿到手機的人看不到帳 */
+function forgotPin(L, box, unlock) {
+  const cl = CLOUD.ready && cloudOn();
+  let file = null;
+  const msg = h('p', { class: 'small', style: { margin: '10px 0', minHeight: '2.8em' }, role: 'status', text: '正在準備備份檔…' });
+  const saveBtn = h('button', { class: 'btn primary block', disabled: true, onclick: async () => {
+    if (!await shareOrDownload(new Blob([file.text], { type: 'application/json' }), `公私分明備份-上鎖-${todayStr().replace(/-/g, '')}.json`)) { msg.textContent = '還沒存下來，再按一次「存下備份檔」。'; return; }
+    msg.textContent = `備份檔已產生（${file.n} 筆記錄）。先到「檔案」或下載項目確認看得到它，再清除。`;
+    wipeBtn.disabled = false;
+  }, text: '1. 存下備份檔' });
+  const wipeBtn = h('button', { class: 'btn block danger', style: { marginTop: '8px' }, disabled: true, onclick: async () => {
+    if (!confirm('備份檔已經存好了嗎？接下來會清除這支手機上的全部資料。')) return;
+    if (cl) { msg.textContent = '上傳到雲端…'; if (!await cloudUpload({ force: true }) && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。備份檔已經有了，還是要清除嗎？')) { msg.textContent = '沒有清除，資料都還在。'; return; } }
+    await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
+  }, text: '2. 清除這支手機上的資料' });
+  const pane = h('div', { id: 'forgot' }, h('div', { class: 'card' },
+    h('h2', { text: '忘記密碼' }),
+    h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' + (cl ? '你有開雲端備份，也可以用雲端密碼從雲端還原。' : '') }),
+    msg, saveBtn, wipeBtn,
+    h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => pane.remove(), text: '返回，再試一次密碼' })));
+  box.append(pane);
+  lockedBackup(L).then(f => { file = f; msg.textContent = `備份檔準備好了，有 ${f.n} 筆記錄。`; saveBtn.disabled = false; })
+    .catch(e => { console.error(e); msg.textContent = '備份檔做不出來：' + (e.message || e) + '。為了保護資料，先不能清除。'; });
+}
 let locked = false, hiddenAt = 0;
 function showLock() {
   const L = S.settings.lock; if (!L || locked) return;
@@ -80,13 +104,7 @@ function showLock() {
     h('div', { class: 'pinpad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k => h('button', { onclick: () => { if (pin.length < 6) { pin += k; paint(); tryPin(); } }, text: k })),
       bioBtn, h('button', { onclick: () => { if (pin.length < 6) { pin += '0'; paint(); tryPin(); } }, text: '0' }),
       h('button', { class: 'ghost', onclick: () => { pin = pin.slice(0, -1); paint(); }, text: '⌫' })),
-    h('button', { class: 'link', style: { marginTop: '10px', color: 'var(--text-2)' }, onclick: async () => {
-      const cl = CLOUD.ready && cloudOn();
-      if (!confirm(cl ? '忘記密碼只能清除這支手機上的資料。清除前會先上傳一次到雲端，之後用「雲端自動備份 → 從雲端還原」和雲端密碼拿回來。確定清除？' : '忘記密碼只能清除這支手機上的全部資料，再用備份檔還原。確定清除？')) return;
-      if (!confirm('再確認一次：清除全部資料？')) return;
-      if (cl) { const ok = await cloudUpload({ force: true }); if (!ok && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。還是要清除嗎？（之前上傳的雲端備份還在）')) return; }
-      await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
-    }, text: '忘記密碼' }));
+    h('button', { class: 'link', style: { marginTop: '10px', color: 'var(--text-2)' }, onclick: () => forgotPin(L, box, unlock), text: '忘記密碼' }));
   paint();
   document.body.append(box);
   if (L.cred) setTimeout(() => { if (locked) bioCheck(L.cred).then(unlock).catch(() => {}); }, 300);

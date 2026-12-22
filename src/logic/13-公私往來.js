@@ -118,6 +118,13 @@ function remindersCard() {
     }
     items.push([`🔁 ${r.next.slice(5).replace('-', '/')} ${r.type === 'transfer' ? '轉帳' : (c ? c.name : '')}${r.note ? '・' + r.note : ''}`, money(r.amount), () => { U.page = 'recurring'; render(); }]);
   }
+  { const act = S.orders.map(o => [o, orderState(o)]);
+    const todo = act.filter(([, st]) => st === 'todo').length, iss = act.filter(([o, st]) => o.issue && !['done', 'cancel'].includes(st)).length;
+    if (todo || iss) items.push([`📦 ${todo ? `待出貨 ${todo} 張` : ''}${todo && iss ? '，' : ''}${iss ? `有問題 ${iss} 張` : ''}`, '', () => { U.page = 'orders'; render(); }]);
+    const due = new Map();
+    for (const [o, st] of act) { if (st !== 'got') continue; const pd = orderPayDate(o); if (pd && pd <= addDays(td, 1)) { const e = due.get(pd) || { n: 0, amt: 0 }; e.n++; e.amt += orderNet(o); due.set(pd, e); } }
+    for (const [pd, e] of [...due].sort()) items.push([`🏪 賣貨便 ${+pd.slice(5, 7)}/${+pd.slice(8)} ${pd < td ? '該撥款了' : '預計撥款'}（${e.n} 張），進帳了就點這裡`, money(e.amt), () => openPayout(catIdByName('賣貨便'))]);
+  }
   for (const a of S.annual) {
     if (!a.active) continue;
     const nx = annualNext(a); const dd = daysUntil(nx);
