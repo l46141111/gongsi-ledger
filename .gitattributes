@@ -4,3 +4,5 @@
 *.jpg binary
 *.woff2 binary
 *.ttf binary
+# 幾個部門同時加回饋時，兩邊都留
+FEEDBACK.md merge=union

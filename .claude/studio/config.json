@@ -1,0 +1,38 @@
+{
+  "note": "由 dev-hub/studio/tools/share.mjs 產生，不要手改",
+  "base": "next",
+  "publish": true,
+  "setup": [
+    "python -m pip install -q --break-system-packages playwright"
+  ],
+  "build": [
+    "node tools/build.mjs"
+  ],
+  "generated": [
+    "index.html",
+    "src/MAP.md"
+  ],
+  "check": [
+    "node tools/build.mjs --check",
+    "python tools/test_upgrade.py"
+  ],
+  "files": [
+    ".claude/agents/doc-keeper.md",
+    ".claude/agents/fact-checker.md",
+    ".claude/agents/qa-tester.md",
+    ".claude/agents/release-checker.md",
+    ".claude/hooks/auto-build.mjs",
+    ".claude/hooks/guard-built.mjs",
+    ".claude/hooks/session-brief.mjs",
+    ".claude/settings.json",
+    ".claude/skills/dispatch/SKILL.md",
+    ".claude/skills/idea/SKILL.md",
+    ".claude/skills/wrap/SKILL.md",
+    ".claude/studio/integrate.mjs",
+    ".claude/studio/lint.mjs",
+    ".claude/studio/smoke.py",
+    ".github/workflows/studio.yml",
+    "tools/absorb.mjs",
+    "tools/build.mjs"
+  ]
+}

@@ -1,0 +1,36 @@
+# 工作室整合：部門分支開 PR 後，自動合併、重建、檢查；沒過會在 PR 留言。原檔在 dev-hub/studio/templates/。
+name: 工作室整合
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: ['next']
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: studio-${{ github.event.pull_request.number || 'base' }}
+  cancel-in-progress: false
+
+jobs:
+  integrate:
+    # 草稿 PR＝還沒做完，不整合；別人 fork 來的 PR 也不自動整合
+    if: github.event_name == 'push' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 'next'
+          fetch-depth: 0
+      - name: 整合或檢查
+        run: node .claude/studio/integrate.mjs ${{ github.event_name == 'push' && '--base' || '--pr' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}

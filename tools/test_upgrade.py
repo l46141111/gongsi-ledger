@@ -1,13 +1,20 @@
 """升級測試：用假資料模擬手機從舊版升到現在這版，資料不能少、數字不能變。
-用法（在 repo 根目錄）：python tools/test_upgrade.py [舊版的分支或 commit，預設 origin/main]
+用法（在 repo 根目錄）：python tools/test_upgrade.py [舊版的分支或 commit，預設找版本號不一樣的上一版]
 需要：pip install playwright，電腦上有 Chrome 或 Edge。只用假資料，不連網。"""
-import asyncio, functools, http.server, io, json, os, random, shutil, subprocess, sys, tarfile, tempfile, threading
+import asyncio, http.server, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, threading
 from datetime import date, timedelta
 from pathlib import Path
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-OLD = sys.argv[1] if len(sys.argv) > 1 else 'origin/main'
+def version_at(ref):
+    r = subprocess.run(['git', '-C', str(ROOT), 'show', f'{ref}:sw.js'], capture_output=True, text=True, encoding='utf-8'); m = re.search(r"gongsi-v([\d.]+)", r.stdout); return m and m[1]
+def last_release():
+    now = re.search(r"gongsi-v([\d.]+)", (ROOT / 'sw.js').read_text(encoding='utf-8'))[1]
+    for c in subprocess.run(['git', '-C', str(ROOT), 'log', '--first-parent', '--format=%h', 'origin/main'], capture_output=True, text=True).stdout.split():
+        if version_at(c) not in (None, now): return c
+    return 'origin/main'
+OLD = sys.argv[1] if len(sys.argv) > 1 else last_release()
 CHROME = next((c for c in ['/usr/bin/google-chrome', r'C:\Program Files\Google\Chrome\Application\chrome.exe', r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe', r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'] if os.path.exists(c)), None)
 fails = []
 def check(name, ok, extra=''):

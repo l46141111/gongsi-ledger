@@ -6,6 +6,16 @@ import { execFileSync } from 'node:child_process';
 const proj = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const git = (...a) => { try { return execFileSync('git', ['-C', proj, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 const out = [];
+// 先跟 GitHub 對齊：停在整合分支又沒有沒存的修改，就自動更新到最新；沒網路就跳過
+let base = 'main'; try { base = JSON.parse(fs.readFileSync(path.join(proj, '.claude', 'studio', 'config.json'), 'utf8')).base; } catch { /* 沒有設定就用 main */ }
+try {
+  execFileSync('git', ['-C', proj, 'fetch', '-q', '--prune', 'origin'], { stdio: 'ignore', timeout: 15000 });
+  const now = git('branch', '--show-current'), behind = +git('rev-list', '--count', `HEAD..origin/${base}`) || 0;
+  if (behind && now === base && !git('status', '--porcelain')) out.push(git('merge', '--ff-only', `origin/${base}`) ? `已自動更新到最新（${behind} 個新 commit）` : `落後 ${behind} 個 commit，但這裡有還沒推的 commit，要先整合`);
+  else if (behind) out.push(`${base} 有 ${behind} 個新 commit，動手前先 git merge origin/${base}`);
+  const wait = git('for-each-ref', `--no-merged=origin/${base}`, '--sort=-committerdate', '--format=%(refname:lstrip=3)（%(committerdate:short)）', 'refs/remotes/origin/claude/').split('\n').filter(Boolean);
+  if (wait.length) out.push(`還沒整合的部門分支 ${wait.length} 個：${wait.slice(0, 5).join('、')}`);
+} catch { out.push('連不上 GitHub，現況可能不是最新的'); }
 const fbPath = path.join(proj, 'FEEDBACK.md');
 if (fs.existsSync(fbPath)) {
   const md = fs.readFileSync(fbPath, 'utf8');
