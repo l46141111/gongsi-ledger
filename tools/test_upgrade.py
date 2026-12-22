@@ -55,6 +55,7 @@ def put_new(d):
     for f in ['icons', 'fonts']: shutil.copytree(ROOT / f, d / f, dirs_exist_ok=True)
 
 async def main():
+    (ROOT / '.shots').mkdir(exist_ok=True)
     tmp = Path(tempfile.mkdtemp()); site = tmp / 'site'; site.mkdir(); put_old(site); srv = serve(site); url = f'http://127.0.0.1:{srv.server_port}/'
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
@@ -79,8 +80,11 @@ async def main():
                 check(f'{tag}：{k} 沒變', a[k] == c[k], json.dumps([a[k], c[k]], ensure_ascii=False)[:300])
         same('升級', old, new)
         n = await pg.evaluate("async () => { let n = 0; for (let i = 0; i < 3; i++) if (await window.__gongsi.idbGet('img:p' + i)) n++; return n; }"); check('升級：憑證照片都在', n == 3, n)
+        snaps = await pg.evaluate("async () => { const L = (await window.__gongsi.snapList()).filter(x => x.reason.startsWith('更新到')); return { n: L.length, same: L.length ? JSON.parse(await window.__gongsi.idbGet(L[0].key)).txns.length : 0 }; }")
+        check('升級：自動留了一份升級前的快照', snaps['n'] == 1 and snaps['same'] == len(old['txns']), snaps)
         await pg.reload(); await pg.wait_for_function('window.__gongsi && window.__gongsi.S'); await pg.wait_for_timeout(500)
         check('升級：再打開一次，不會重複升級或重複記帳', (await pg.evaluate(SNAP))['txns'] == new['txns'])
+        check('升級：再打開一次，不會重複留升級快照', await pg.evaluate("async () => (await window.__gongsi.snapList()).filter(x => x.reason.startsWith('更新到')).length") == 1)
 
         # 2. 舊備份在新手機還原
         print('── 舊備份在全新的手機還原')
@@ -124,6 +128,32 @@ async def main():
             await pg.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = 'orders'; G.U.ordTab = 'done'; G.render(); }"); await pg.locator('button.li', has_text='甲').first.click(); await pg.get_by_role('button', name='退款給買家').click(); await pg.get_by_label('退款金額').fill('100'); await pg.get_by_role('button', name='記退款').click(); await pg.wait_for_timeout(250)
             check('訂單：退款記成一筆支出，連在訂單上', (await order('甲'))['refunds'] == 1 and await pg.evaluate('() => window.__gongsi.S.txns.length') == n0 + 2)
             await pg.evaluate("() => { const G = window.__gongsi, o = G.S.orders.find(o => o.buyer === '甲'); G.S.txns = G.S.txns.filter(t => t.id !== o.paidTxn); G.render(); }"); check('訂單：刪掉那筆收入，訂單回到等撥款', (await order('甲'))['st'] == 'got')
+
+        # 7. 忘記密碼：先存上鎖的備份檔 → 清空 → 用原本的密碼還原，而且不會又被鎖住
+        print('── 忘記密碼')
+        c3 = await b.new_context(viewport={'width': 375, 'height': 667}, accept_downloads=True, service_workers='block'); await c3.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())
+        p3 = await c3.new_page(); p3.on('pageerror', lambda e: errs.append(str(e))); p3.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        ready = lambda: p3.wait_for_function('window.__gongsi && window.__gongsi.S')
+        await p3.goto(url); await ready()
+        await p3.evaluate(SEED, 11)
+        await p3.evaluate("""async () => { const S = window.__gongsi.S, salt = 'salt', d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + '1357')); S.settings.lock = { salt, hash: [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''), cred: null }; await window.__gongsi.flush(); }""")
+        await p3.reload(); await ready(); await p3.wait_for_selector('#lock'); await p3.wait_for_timeout(500); b4 = await p3.evaluate(SNAP)
+        await p3.get_by_role('button', name='忘記密碼').click(); wipe = p3.get_by_role('button', name='2. 清除這支手機上的資料'); save_ = p3.get_by_role('button', name='1. 存下備份檔')
+        check('忘記密碼：還沒存備份檔，不能按清除', await wipe.is_disabled())
+        await p3.wait_for_function("() => !document.querySelector('#forgot .btn.primary').disabled"); await p3.screenshot(path=str(ROOT / '.shots' / 'forgot.png'))
+        async with p3.expect_download() as dl: await save_.click()
+        lk = tmp / 'locked.json'; await (await dl.value).save_as(lk); raw = lk.read_text(encoding='utf-8')
+        check('忘記密碼：備份檔是加密的，看不到內容', '"txns"' not in raw and '公司戶' not in raw and json.loads(raw)['kind'] == 'locked' and 'hash' not in raw)
+        await wipe.click(); await p3.wait_for_selector('#lock', state='detached'); e = await p3.evaluate("async () => ({ n: window.__gongsi.S.txns.length, snaps: (await window.__gongsi.snapList()).length, img: !!(await window.__gongsi.idbGet('img:p0')) })")
+        check('忘記密碼：清空後沒有留下記錄、快照、照片', e == {'n': 0, 'snaps': 0, 'img': False}, e)
+        async def unlock_file(pin):
+            await p3.locator('input[type=file]').first.set_input_files(str(lk)); await p3.wait_for_timeout(300)
+            for k in pin: await p3.locator('.pinpad').get_by_role('button', name=k, exact=True).click()
+            await p3.get_by_role('button', name='確定', exact=True).click(); await p3.wait_for_timeout(1800)
+        await unlock_file('9999'); check('忘記密碼：密碼不對打不開，資料不變', await p3.evaluate('() => window.__gongsi.S.txns.length') == 0 and '密碼不對' in await p3.locator('#toast').text_content())
+        await unlock_file('1357'); af = await p3.evaluate(SNAP); check('忘記密碼：用原本的密碼還原，記錄都回來', af['txns'] == b4['txns'] and af['settle'] == b4['settle'] and af['accounts'] == b4['accounts'])
+        check('忘記密碼：照片也回來', await p3.evaluate("async () => !!(await window.__gongsi.idbGet('img:p0'))"))
+        await p3.reload(); await ready(); await p3.wait_for_timeout(500); check('忘記密碼：還原後不會又被舊密碼鎖住', await p3.locator('#lock').count() == 0)
         check('全程沒有程式錯誤', not errs, errs[:3]); await b.close()
     srv.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
     print(f'\n{"全部通過" if not fails else str(len(fails)) + " 項沒過：" + "、".join(fails)}'); sys.exit(1 if fails else 0)

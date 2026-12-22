@@ -113,6 +113,8 @@ tr.cur td:first-child{font-weight:700}
 
 /* ---------- lock ---------- */
 #lock{position:fixed;inset:0;z-index:100;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+#forgot{position:absolute;inset:0;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:calc(var(--safe-t) + 16px) 16px calc(var(--safe-b) + 16px);overflow-y:auto}
+#forgot .card{width:100%;max-width:420px;margin:auto}
 #lock .dots{display:flex;gap:12px;height:18px}
 #lock .dots i{width:13px;height:13px;border-radius:50%;border:2px solid var(--ink-2)}
 #lock .dots i.on{background:var(--ink);border-color:var(--ink)}

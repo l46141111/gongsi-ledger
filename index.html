@@ -439,6 +439,8 @@ tr.cur td:first-child{font-weight:700}
 
 /* ---------- lock ---------- */
 #lock{position:fixed;inset:0;z-index:100;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
+#forgot{position:absolute;inset:0;background:var(--paper);display:flex;align-items:center;justify-content:center;padding:calc(var(--safe-t) + 16px) 16px calc(var(--safe-b) + 16px);overflow-y:auto}
+#forgot .card{width:100%;max-width:420px;margin:auto}
 #lock .dots{display:flex;gap:12px;height:18px}
 #lock .dots i{width:13px;height:13px;border-radius:50%;border:2px solid var(--ink-2)}
 #lock .dots i.on{background:var(--ink);border-color:var(--ink)}
@@ -2808,7 +2810,7 @@ async function editLock() {
   const L = S.settings.lock;
   const bio = await bioAvailable();
   const body = h('div', {},
-    h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼只能清除資料再用備份還原，所以請先備份。' }));
+    h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼時，要先存下一份上鎖的備份檔，才能清除資料重新開始。那份檔案要用原本的密碼打開。' }));
   if (!L) {
     body.append(h('button', { class: 'btn primary block', onclick: () => askPin('設定密碼', p1 => askPin('再輸入一次', async p2 => {
       if (p1 !== p2) return toast('兩次密碼不一樣');
@@ -2831,6 +2833,30 @@ async function editLock() {
   }
   openSheet('App 鎖', body);
 }
+/* 忘記密碼：先存一份上鎖的備份檔，存好才能按清除。備份檔要用原本的密碼才打得開，所以撿到手機的人看不到帳 */
+function forgotPin(L, box, unlock) {
+  const cl = CLOUD.ready && cloudOn();
+  let file = null;
+  const msg = h('p', { class: 'small', style: { margin: '10px 0', minHeight: '2.8em' }, role: 'status', text: '正在準備備份檔…' });
+  const saveBtn = h('button', { class: 'btn primary block', disabled: true, onclick: async () => {
+    if (!await shareOrDownload(new Blob([file.text], { type: 'application/json' }), `公私分明備份-上鎖-${todayStr().replace(/-/g, '')}.json`)) { msg.textContent = '還沒存下來，再按一次「存下備份檔」。'; return; }
+    msg.textContent = `備份檔已產生（${file.n} 筆記錄）。先到「檔案」或下載項目確認看得到它，再清除。`;
+    wipeBtn.disabled = false;
+  }, text: '1. 存下備份檔' });
+  const wipeBtn = h('button', { class: 'btn block danger', style: { marginTop: '8px' }, disabled: true, onclick: async () => {
+    if (!confirm('備份檔已經存好了嗎？接下來會清除這支手機上的全部資料。')) return;
+    if (cl) { msg.textContent = '上傳到雲端…'; if (!await cloudUpload({ force: true }) && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。備份檔已經有了，還是要清除嗎？')) { msg.textContent = '沒有清除，資料都還在。'; return; } }
+    await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
+  }, text: '2. 清除這支手機上的資料' });
+  const pane = h('div', { id: 'forgot' }, h('div', { class: 'card' },
+    h('h2', { text: '忘記密碼' }),
+    h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' + (cl ? '你有開雲端備份，也可以用雲端密碼從雲端還原。' : '') }),
+    msg, saveBtn, wipeBtn,
+    h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => pane.remove(), text: '返回，再試一次密碼' })));
+  box.append(pane);
+  lockedBackup(L).then(f => { file = f; msg.textContent = `備份檔準備好了，有 ${f.n} 筆記錄。`; saveBtn.disabled = false; })
+    .catch(e => { console.error(e); msg.textContent = '備份檔做不出來：' + (e.message || e) + '。為了保護資料，先不能清除。'; });
+}
 let locked = false, hiddenAt = 0;
 function showLock() {
   const L = S.settings.lock; if (!L || locked) return;
@@ -2851,13 +2877,7 @@ function showLock() {
     h('div', { class: 'pinpad' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k => h('button', { onclick: () => { if (pin.length < 6) { pin += k; paint(); tryPin(); } }, text: k })),
       bioBtn, h('button', { onclick: () => { if (pin.length < 6) { pin += '0'; paint(); tryPin(); } }, text: '0' }),
       h('button', { class: 'ghost', onclick: () => { pin = pin.slice(0, -1); paint(); }, text: '⌫' })),
-    h('button', { class: 'link', style: { marginTop: '10px', color: 'var(--text-2)' }, onclick: async () => {
-      const cl = CLOUD.ready && cloudOn();
-      if (!confirm(cl ? '忘記密碼只能清除這支手機上的資料。清除前會先上傳一次到雲端，之後用「雲端自動備份 → 從雲端還原」和雲端密碼拿回來。確定清除？' : '忘記密碼只能清除這支手機上的全部資料，再用備份檔還原。確定清除？')) return;
-      if (!confirm('再確認一次：清除全部資料？')) return;
-      if (cl) { const ok = await cloudUpload({ force: true }); if (!ok && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。還是要清除嗎？（之前上傳的雲端備份還在）')) return; }
-      await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
-    }, text: '忘記密碼' }));
+    h('button', { class: 'link', style: { marginTop: '10px', color: 'var(--text-2)' }, onclick: () => forgotPin(L, box, unlock), text: '忘記密碼' }));
   paint();
   document.body.append(box);
   if (L.cred) setTimeout(() => { if (locked) bioCheck(L.cred).then(unlock).catch(() => {}); }, 300);
@@ -4206,14 +4226,31 @@ async function shareOrDownload(blob, name) {
   return true;
 }
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
-async function exportBackup() {
+/* 整份資料加照片，備份檔的內容 */
+async function backupObj() {
   await flush();
   const images = {};
   for (const t of S.txns) for (const id of t.photos || []) {
     const b = await idbGet('img:' + id).catch(() => null);
     if (b) images[id] = await blobToDataURL(b);
   }
-  const data = JSON.stringify({ app: 'gongsi-ledger', v: 1, exported: new Date().toISOString(), state: S, images });
+  return { app: 'gongsi-ledger', v: 1, exported: new Date().toISOString(), state: S, images };
+}
+/* 上鎖的備份檔（忘記密碼、要清空之前用）：用 App 鎖的密碼加密，撿到手機的人打不開。
+   手機裡只存了密碼的雜湊，所以拿雜湊去產生鑰匙；還原時輸入密碼會算出同一個雜湊。 */
+async function lockedBackup(L) {
+  const obj = await backupObj(), n = obj.state.txns.length;
+  const salt = crypto.getRandomValues(new Uint8Array(16)), key = await cloudDeriveKey(L.hash, salt, CLOUD_ITER);
+  const text = await cloudSeal(key, salt, CLOUD_ITER, obj);
+  if ((await cloudOpen(text, null, key)).obj.state.txns.length !== n) throw new Error('備份檔檢查沒有通過');   // 先確定打得開，才讓人清空
+  return { text: JSON.stringify({ ...JSON.parse(text), kind: 'locked', pinSalt: L.salt }), n };
+}
+async function openLocked(f, pin) {
+  try { return (await cloudOpen(JSON.stringify({ ...f, kind: 'cloud' }), await sha(f.pinSalt + pin))).obj; }
+  catch (e) { throw e.badPass ? new Error('密碼不對，資料沒有變動') : e; }
+}
+async function exportBackup() {
+  const data = JSON.stringify(await backupObj());
   const ok = await shareOrDownload(new Blob([data], { type: 'application/json' }), `公私分明備份-${todayStr().replace(/-/g, '')}.json`);
   if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份檔已產生（${(data.length / 1048576).toFixed(1)} MB），請存到「檔案」或雲端硬碟`); }
 }
@@ -4299,6 +4336,18 @@ function exportYearCSV(y, months) {
   months.forEach((s, i) => rows.push([`${y}-${pad(i + 1)}`, r2(s.biz.inc), r2(s.biz.exp), r2(s.biz.inc - s.biz.exp), r2(s.per.exp), r2(s.per.inc)]));
   shareOrDownload(new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }), `公私分明-${y}年度總帳.csv`);
 }
+/* 用備份檔的內容取代目前的資料 */
+async function restoreFrom(j) {
+  const st = j && j.state ? j.state : j;
+  if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
+  if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
+  const next = keepLock(migrate(JSON.parse(JSON.stringify(st))));   // 先確定讀得懂，才動目前的資料
+  await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
+  let miss = 0;
+  for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
+  photoURLs.clear();
+  S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+}
 function viewBackup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -4306,15 +4355,8 @@ function viewBackup() {
       const j = JSON.parse(await f.text());
       if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
       if (j && j.kind === 'add') return importAdditions(j);
-      const st = j && j.state ? j.state : j;
-      if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
-      if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
-      const next = migrate(JSON.parse(JSON.stringify(st)));   // 先確定讀得懂，才動目前的資料
-      await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
-      let miss = 0;
-      for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
-      photoURLs.clear();
-      S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+      if (j && j.kind === 'locked') return askPin('輸入這份備份的密碼', async pin => { try { await restoreFrom(await openLocked(j, pin)); } catch (err) { toast('還原失敗：' + err.message); } });
+      await restoreFrom(j);
     } catch (err) { toast('還原失敗：' + err.message); }
   } });
   const addIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
@@ -4866,12 +4908,16 @@ function undoImport(im) {
    照片不另外複製：快照還原後，已經刪掉的照片不會回來。 */
 const SNAP_KEEP = { daily: 7, other: 8 };
 async function snapList() { const x = await idbGet('snap:index').catch(() => null); return Array.isArray(x) ? x : []; }
-async function snapshot(reason, daily, pre) {
-  if (readOnly || !S) return null;
-  const json = pre || JSON.stringify(S), n = pre ? JSON.parse(pre).txns.length : S.txns.length, at = Date.now(), key = 'snap:' + at;   // 先同步存下現在的樣子：呼叫的地方接著就會改資料
+let snapQ = Promise.resolve();   // 一份一份存：同時存兩份會互相蓋掉清單
+function snapshot(reason, daily, pre) {
+  if (readOnly || !S) return Promise.resolve(null);
+  const json = pre || JSON.stringify(S), n = pre ? JSON.parse(pre).txns.length : S.txns.length, at = Date.now(), key = 'snap:' + at + '-' + uid();   // 先同步存下現在的樣子：呼叫的地方接著就會改資料
+  return snapQ = snapQ.then(() => snapWrite(key, json, { key, at, reason, n, daily: !!daily }));
+}
+async function snapWrite(key, json, item) {
   try {
     await idbSet(key, json);
-    const idx = [{ key, at, reason, n, daily: !!daily }, ...(await snapList())];
+    const idx = [item, ...(await snapList())];
     const keep = [], drop = []; let d = 0, o = 0;
     for (const x of idx) ((x.daily ? ++d <= SNAP_KEEP.daily : ++o <= SNAP_KEEP.other) ? keep : drop).push(x);
     await idbSet('snap:index', keep);
@@ -4884,13 +4930,14 @@ async function dailySnapshot(pre) {
   const td = todayStr(), idx = await snapList();
   if (!idx.some(x => x.daily && ds(new Date(x.at)) === td)) await snapshot('每天自動', true, pre);
 }
+const keepLock = next => { next.settings.lock = (S && S.settings.lock) || null; return next; };   // App 鎖跟著這支手機走：還原舊資料不會把舊密碼帶回來（不然忘記密碼的人還原後又被鎖住）
 async function restoreSnapshot(x) {
   const raw = await idbGet(x.key).catch(() => null);
   if (!raw) return toast('這份快照讀不到了');
   const st = JSON.parse(raw);
   if (!confirm(`還原成 ${new Date(x.at).toLocaleString('zh-TW')} 的快照（${st.txns.length} 筆記錄）？目前的資料會先另存一份快照，之後還可以改回來。`)) return;
   await snapshot('還原快照前');
-  S = migrate(st); reindex(); await flush(); render(); toast('已還原快照');
+  S = keepLock(migrate(st)); reindex(); await flush(); render(); toast('已還原快照');
 }
 async function snapCard() {
   const idx = await snapList();
@@ -5056,7 +5103,7 @@ async function cloudRestore(pass) {
   }
   CLOUD.key = key; await idbSet('cloud:key', key);
   cfg.salt = file.kdf.salt; cfg.iter = file.kdf.iter; cfg.lastSha = got.sha; cfg.conflict = false; cfg.lastErr = null;
-  S = migrate(st); reindex(); await flush(); cfg.lastSaved = S.savedAt; cfg.lastAt = Date.now(); await cloudSaveCfg();
+  S = keepLock(migrate(st)); reindex(); await flush(); cfg.lastSaved = S.savedAt; cfg.lastAt = Date.now(); await cloudSaveCfg();
   photoURLs.clear(); render(); toast(miss ? `已從雲端還原，${miss} 張照片沒抓到` : '已從雲端還原');
   return true;
 }
@@ -5176,6 +5223,10 @@ async function boot() {
     setTimeout(() => toast('資料讀取失敗，請把 App 滑掉再打開；在那之前記的不會存'), 400);
   } else {
     try { S = pick ? migrate(pick) : defaultState(); } catch (e) { console.error(e); readOnly = true; S = defaultState(); setTimeout(() => toast('資料讀取失敗，請把 App 滑掉再打開'), 400); }
+  }
+  if (!readOnly && pick && (pick.txns || []).length) {
+    const raw = pick === a ? fromIdb : fromLs;   // 還沒被新版改過的原始資料
+    idbGet('app:ver').then(async v => { if (v !== APP_VERSION && await snapshot(`更新到 v${APP_VERSION} 前`, false, raw)) await idbSet('app:ver', APP_VERSION); }).catch(e => console.warn(e));
   }
   if (!readOnly && pick && pick === b && a !== b) save();   // localStorage 的比較新：補寫回 IndexedDB
   reindex();

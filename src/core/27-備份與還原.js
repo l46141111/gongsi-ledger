@@ -13,14 +13,31 @@ async function shareOrDownload(blob, name) {
   return true;
 }
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
-async function exportBackup() {
+/* 整份資料加照片，備份檔的內容 */
+async function backupObj() {
   await flush();
   const images = {};
   for (const t of S.txns) for (const id of t.photos || []) {
     const b = await idbGet('img:' + id).catch(() => null);
     if (b) images[id] = await blobToDataURL(b);
   }
-  const data = JSON.stringify({ app: 'gongsi-ledger', v: 1, exported: new Date().toISOString(), state: S, images });
+  return { app: 'gongsi-ledger', v: 1, exported: new Date().toISOString(), state: S, images };
+}
+/* 上鎖的備份檔（忘記密碼、要清空之前用）：用 App 鎖的密碼加密，撿到手機的人打不開。
+   手機裡只存了密碼的雜湊，所以拿雜湊去產生鑰匙；還原時輸入密碼會算出同一個雜湊。 */
+async function lockedBackup(L) {
+  const obj = await backupObj(), n = obj.state.txns.length;
+  const salt = crypto.getRandomValues(new Uint8Array(16)), key = await cloudDeriveKey(L.hash, salt, CLOUD_ITER);
+  const text = await cloudSeal(key, salt, CLOUD_ITER, obj);
+  if ((await cloudOpen(text, null, key)).obj.state.txns.length !== n) throw new Error('備份檔檢查沒有通過');   // 先確定打得開，才讓人清空
+  return { text: JSON.stringify({ ...JSON.parse(text), kind: 'locked', pinSalt: L.salt }), n };
+}
+async function openLocked(f, pin) {
+  try { return (await cloudOpen(JSON.stringify({ ...f, kind: 'cloud' }), await sha(f.pinSalt + pin))).obj; }
+  catch (e) { throw e.badPass ? new Error('密碼不對，資料沒有變動') : e; }
+}
+async function exportBackup() {
+  const data = JSON.stringify(await backupObj());
   const ok = await shareOrDownload(new Blob([data], { type: 'application/json' }), `公私分明備份-${todayStr().replace(/-/g, '')}.json`);
   if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份檔已產生（${(data.length / 1048576).toFixed(1)} MB），請存到「檔案」或雲端硬碟`); }
 }
@@ -106,6 +123,18 @@ function exportYearCSV(y, months) {
   months.forEach((s, i) => rows.push([`${y}-${pad(i + 1)}`, r2(s.biz.inc), r2(s.biz.exp), r2(s.biz.inc - s.biz.exp), r2(s.per.exp), r2(s.per.inc)]));
   shareOrDownload(new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }), `公私分明-${y}年度總帳.csv`);
 }
+/* 用備份檔的內容取代目前的資料 */
+async function restoreFrom(j) {
+  const st = j && j.state ? j.state : j;
+  if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
+  if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
+  const next = keepLock(migrate(JSON.parse(JSON.stringify(st))));   // 先確定讀得懂，才動目前的資料
+  await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
+  let miss = 0;
+  for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
+  photoURLs.clear();
+  S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+}
 function viewBackup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -113,15 +142,8 @@ function viewBackup() {
       const j = JSON.parse(await f.text());
       if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
       if (j && j.kind === 'add') return importAdditions(j);
-      const st = j && j.state ? j.state : j;
-      if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
-      if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
-      const next = migrate(JSON.parse(JSON.stringify(st)));   // 先確定讀得懂，才動目前的資料
-      await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
-      let miss = 0;
-      for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
-      photoURLs.clear();
-      S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+      if (j && j.kind === 'locked') return askPin('輸入這份備份的密碼', async pin => { try { await restoreFrom(await openLocked(j, pin)); } catch (err) { toast('還原失敗：' + err.message); } });
+      await restoreFrom(j);
     } catch (err) { toast('還原失敗：' + err.message); }
   } });
   const addIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
