@@ -12,11 +12,26 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 - commit、push 只在 Wei 要求時做。
 - Wei 要的是功能從一開始就齊全，可以參考主流記帳 App（包括 Money+ 付費版的功能）。她不想付費訂閱。
 
+## 改程式
+
+- **改 `src/`，不要改 `index.html`**：`index.html` 是 `src/` 的小檔照 `src/parts.json` 的順序接出來的。
+- 找東西先看 `src/MAP.md`（每個檔裡有哪些段落），再只打開需要的那一個檔。
+- 改完會自動重建；手動是 `node tools/build.mjs`，檢查用 `node tools/build.mjs --check`。
+- 別的地方（Duet、舊分支）改了整個 `index.html` 時：`node tools/absorb.mjs --from=origin/分支` 會把改動分回小檔，先預覽，沒問題再加 `--write`。
+
+## 部門地圖：改什麼就先讀哪一份
+
+| 部門 | 資料夾 | 先讀 |
+| --- | --- | --- |
+| 企劃（計算規則、匯入） | `src/logic/` | `src/logic/CLAUDE.md` |
+| 文字與介面 | `src/ui/` `src/shell/` `src/styles/` `src/art/` | `src/ui/CLAUDE.md` |
+| 技術（存檔、備份、鎖、雲端） | `src/core/` | `src/core/CLAUDE.md` |
+
 ## 發布：push 到 main 就等於更新她手機上的 App
 
 - GitHub Pages 從 `main` 的根目錄部署，手機上的 App 會跳出「有新版本」。
 - 每次發版，下面兩個版本號要一起改：
-  - `index.html` 的 `APP_VERSION`（約第 495 行）
+  - `src/core/06-共用工具.js` 的 `APP_VERSION`（改完會自動重建 `index.html`）
   - `sw.js` 的 `VERSION`（格式是 `gongsi-v2.11.0`）
 - 改了功能或操作方式，就更新 README 裡對應的段落。README 的語氣是寫給一般使用者看的。
 
@@ -30,24 +45,12 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 - 這個 repo 是 public 的，裡面只有程式碼，不能放她的帳目。
 - 手機快照存在 IndexedDB 的 `snap:*`，會動到大量資料的操作之前先呼叫 `snapshot()`。
 
-## 檔案
+## 其他檔案
 
 | 檔案 | 用途 |
 |---|---|
-| `index.html` | 整個 App（畫面、計算、匯入、備份），約 33 萬字元 |
+| `index.html` | 建置出來的整個 App，手機載入的就是它。不要讀，也不要直接改 |
 | `sw.js` | 離線快取 |
 | `manifest.webmanifest`、`icons/` | 加到主畫面用的名稱和圖示 |
 | `fonts/` | 數字用的 Barlow Semi Condensed 字型（OFL 授權） |
 | `quotes-symbols.json`、`scripts/quotes.mjs`、`.github/workflows/quotes.yml` | 用 GitHub Actions 定時抓股價，存到 `quotes` 分支的 `quotes.json` 給 App 讀 |
-
-## 業務背景
-
-- 工作室底下有兩條事業線：「卡牌」（遊戲王、寶可夢卡，在露天和卡拍拍賣）和「PLAKORO」（周邊）。
-- 工作室收入的類別就是賣貨管道：卡拍拍、轉交、面交、賣貨便、匯款後店到店、其他收入。
-- 「還要轉多少進公司帳」、投資項目「另計」、股票定期定額的算法，README 都有詳細規則。修改前先讀 README 的那一段。
-
-## iPhone 的注意事項
-
-- 輸入框的字要 16px，iPhone 才不會自動放大。畫面也要禁止雙指或雙擊縮放。
-- 在主畫面 App 裡用過鍵盤後，底下會多一條黑帶，這是 iOS 的已知問題。App 會在鍵盤收起後重排一次。
-- 改版面後要用手機尺寸截圖檢查（至少 390×844 和 375×667）。

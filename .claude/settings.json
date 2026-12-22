@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": ["Read(./index.html)", "Read(./src/assets/**)", "Read(./artifact-build/**)"]
+  },
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-brief.mjs\"" }] }],
+    "PreToolUse": [{ "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-built.mjs\"" }] }],
+    "PostToolUse": [{ "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto-build.mjs\"" }] }]
+  }
+}

@@ -1,0 +1,224 @@
+/* ----- backup ----- */
+async function shareOrDownload(blob, name) {
+  try {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+      await navigator.share({ files: [file], title: name });
+      return true;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return false; }
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
+}
+const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+async function exportBackup() {
+  await flush();
+  const images = {};
+  for (const t of S.txns) for (const id of t.photos || []) {
+    const b = await idbGet('img:' + id).catch(() => null);
+    if (b) images[id] = await blobToDataURL(b);
+  }
+  const data = JSON.stringify({ app: 'gongsi-ledger', v: 1, exported: new Date().toISOString(), state: S, images });
+  const ok = await shareOrDownload(new Blob([data], { type: 'application/json' }), `公私分明備份-${todayStr().replace(/-/g, '')}.json`);
+  if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份檔已產生（${(data.length / 1048576).toFixed(1)} MB），請存到「檔案」或雲端硬碟`); }
+}
+const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function exportTxCSV(list, name) {
+  const rows = [['日期', '類型', '公私', '類別', '金額', '帳戶', '轉入帳戶', '備註', '憑證張數']];
+  for (const t of (list || sortTx(S.txns.slice())).slice().reverse()) rows.push([t.date, KIND[t.type], t.type === 'transfer' ? '' : SCOPE[scopeOf(t)], t.type === 'transfer' ? '' : catName(t.cat), t.amount, accName(t.acc), t.to ? accName(t.to) : '', t.note, t.photos ? t.photos.length : 0]);
+  shareOrDownload(new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }), name || `公私分明明細-${todayStr().replace(/-/g, '')}.csv`);
+}
+function exportYearCSV(y, months) {
+  const rows = [['月份', '工作室收入', '工作室成本', '工作室損益', '個人支出', '個人收入']];
+  months.forEach((s, i) => rows.push([`${y}-${pad(i + 1)}`, r2(s.biz.inc), r2(s.biz.exp), r2(s.biz.inc - s.biz.exp), r2(s.per.exp), r2(s.per.inc)]));
+  shareOrDownload(new Blob(['\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }), `公私分明-${y}年度總帳.csv`);
+}
+function viewBackup() {
+  const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
+      if (j && j.kind === 'add') return importAdditions(j);
+      const st = j && j.state ? j.state : j;
+      if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
+      if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
+      const next = migrate(JSON.parse(JSON.stringify(st)));   // 先確定讀得懂，才動目前的資料
+      await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
+      let miss = 0;
+      for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
+      photoURLs.clear();
+      S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+    } catch (err) { toast('還原失敗：' + err.message); }
+  } });
+  const addIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const j = JSON.parse(await f.text()); if (j && j.kind === 'fix') importFix(j); else importAdditions(j); } catch (err) { toast('讀取失敗：' + err.message); }
+  } });
+  const snapBox = h('div');
+  snapCard().then(c => snapBox.replaceChildren(c)).catch(() => {});
+  return h('div', { class: 'stack' },
+    h('section', { class: 'card' },
+      h('h2', { text: '雲端自動備份' }),
+      h('p', { class: 'note', text: cloudStatusText() }),
+      h('button', { class: 'btn primary block', onclick: editCloud, text: CLOUD.cfg && CLOUD.cfg.token ? '☁️ 雲端備份設定' : '☁️ 開啟雲端自動備份' })),
+    h('section', { class: 'card' },
+      h('h2', { text: '備份檔' }),
+      h('p', { class: 'note', text: '把全部資料（含憑證照片）存成一個檔案，可以存到 iCloud 雲碟或 Google 雲端硬碟。換手機時在新手機用「還原」匯回來。' }),
+      h('button', { class: 'btn block', onclick: exportBackup, text: '💾 匯出備份檔' })),
+    h('section', { class: 'card' },
+      h('h2', { text: '還原' }),
+      h('p', { class: 'note', text: '選擇之前匯出的 .json 備份檔，會取代目前的全部資料。' }),
+      h('button', { class: 'btn block', onclick: () => restore.click(), text: '📂 從備份檔還原' }), restore),
+    snapBox,
+    h('section', { class: 'card' },
+      h('h2', { text: '加入項目' }),
+      h('p', { class: 'note', text: '從檔案加入年度固定支出這類設定，或匯入修正檔（例如把賣貨便撥款改成正確的類別和事業線）。匯入前都會先列出來讓你確認。' }),
+      h('button', { class: 'btn block', onclick: () => addIn.click(), text: '➕ 從檔案加入項目或修正' }), addIn,
+      S.settings.lastFix ? h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: undoFix, text: `↩︎ 復原上次修正（${S.settings.lastFix.title}）` }) : null),
+    h('section', { class: 'card' },
+      h('h2', { text: '匯出明細' }),
+      h('p', { class: 'note', text: '匯出全部記錄成 CSV（可用 Excel、Google 試算表開），含公私欄位。' }),
+      h('button', { class: 'btn block', onclick: () => exportTxCSV(), text: '📄 匯出 CSV' })),
+    h('section', { class: 'card' },
+      h('h2', { text: '清除資料' }),
+      h('button', { class: 'btn block danger', onclick: async () => {
+        if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定。清除前會在「手機裡的自動快照」留一份，要連快照一起刪，到快照清單按刪除。確定？')) return;
+        if (!confirm('再確認一次：真的要全部清除？')) return;
+        await snapshot('清除全部資料前');
+        await idbClearExcept(['snap:', 'cloud:']); photoURLs.clear();
+        S = defaultState(); await flush(); U.page = null; U.tab = 'home'; render(); toast('已清除');
+      }, text: '清除全部資料' })));
+}
+
+/* 修正檔：找到現有的記錄（同日期附近、同金額）改類別／事業線，或拆成幾筆；找不到的可以新增 */
+function importFix(j) {
+  if (!j || j.kind !== 'fix' || !(Array.isArray(j.items) || Array.isArray(j.accounts))) throw new Error('這不是修正檔');
+  j.items = j.items || [];
+  const tag = String(j.id || j.title || 'fix');
+  const lineId = x => { const l = (S.lines || []).find(l => l.id === x || l.name === x || l.name.toLowerCase() === String(x || '').toLowerCase()); return l ? l.id : null; };
+  const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || {}).id || null;
+  const used = new Set();
+  const plans = j.items.map(it => {
+    const f = it.find || {}, days = f.days != null ? +f.days : 2;
+    const near = t => t.type === (f.type || 'income') && Math.abs(t.amount - f.amount) < 0.005 && Math.abs((new Date(t.date) - new Date(f.date)) / 864e5) <= days;
+    const done = S.txns.some(t => t.fix === tag && t.date === f.date && it.into.some(x => Math.abs(x.amount - t.amount) < 0.005)) || S.txns.some(t => t.fix === tag && it.into.length === 1 && near(t));
+    const cands = S.txns.filter(t => !used.has(t.id) && t.fix !== tag && near(t)).sort((a, b) => (a.date === f.date ? 0 : 1) - (b.date === f.date ? 0 : 1) || (scopeOf(b) === 'biz') - (scopeOf(a) === 'biz'));
+    const hit = done ? null : cands[0] || null;
+    if (hit) used.add(hit.id);
+    const mode = done ? 'done' : hit ? (it.into.length > 1 ? 'split' : 'edit') : it.ifMissing === 'add' ? 'add' : 'skip';
+    return { it, hit, mode, acc: hit ? hit.acc : findAcc(it.acc) };
+  });
+  const desc = p => {
+    const parts = p.it.into.map(x => `${x.cat}・${lineName(lineId(x.line)) || (x.scope === 'biz' ? '工作室' : '個人')} ${money(x.amount)}`).join('＋');
+    if (p.mode === 'done') return '已經改過了';
+    if (p.mode === 'skip') return `App 裡找不到 ${money(p.it.find.amount)}，先略過${p.it.why ? '（' + p.it.why + '）' : ''}`;
+    if (p.mode === 'add') return `找不到，新增到${accName(p.acc)}：${parts}`;
+    const c = catMap.get(p.hit.cat);
+    return `${+p.hit.date.slice(5, 7)}/${+p.hit.date.slice(8)} ${accName(p.hit.acc)} ${money(p.hit.amount)}（${c ? c.name : ''}）→ ${p.mode === 'split' ? '拆成 ' : ''}${parts}`;
+  };
+  // 帳戶設定（例如信用卡結帳日）
+  const FIELD = { closeDay: '結帳日', payDay: '繳款日' };
+  for (const x of j.accounts || []) {
+    const a = S.accounts.find(a => a.name === x.name) || S.accounts.find(a => x.name && (a.name.includes(x.name) || x.name.includes(a.name)));
+    const keys = Object.keys(FIELD).filter(k => x[k] != null);
+    const same = a && keys.every(k => +a[k] === +x[k]);
+    plans.push({ acct: true, it: { label: `${x.name} ${keys.map(k => `${FIELD[k]} ${x[k]} 號`).join('、')}` }, a, x, keys,
+      mode: !a ? 'skip' : same ? 'done' : 'acct' });
+  }
+  const descAcct = p => !p.a ? `App 裡找不到「${p.x.name}」這個帳戶` : p.mode === 'done' ? '已經是這樣了' : p.keys.map(k => `${FIELD[k]}：${p.a[k] ? p.a[k] + ' 號' : '沒設定'} → ${p.x[k]} 號`).join('，');
+  const checks = plans.map(p => h('input', { type: 'checkbox', checked: p.mode !== 'done' && p.mode !== 'skip', disabled: p.mode === 'done' || p.mode === 'skip' ? true : null }));
+  openSheet(j.title || '匯入修正', h('div', {},
+    j.note ? h('p', { class: 'note', style: { marginTop: 0 }, text: j.note }) : null,
+    h('div', { class: 'list' }, plans.map((p, i) => h('label', { class: 'li', style: { alignItems: 'flex-start' } }, checks[i],
+      h('span', { class: 'grow' }, h('div', { style: { fontWeight: 600 }, text: p.it.label }), h('div', { class: 'small muted', text: p.acct ? descAcct(p) : desc(p) }))))),
+    h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => {
+      snapshot('套用修正檔前');
+      const undo = { title: j.title || '修正', at: Date.now(), before: [], added: [], accts: [] };
+      let n = 0;
+      plans.forEach((p, i) => {
+        if (p.acct && checks[i].checked && p.mode === 'acct') {
+          undo.accts.push({ id: p.a.id, ...Object.fromEntries(p.keys.map(k => [k, p.a[k] == null ? null : p.a[k]])) });
+          p.keys.forEach(k => { p.a[k] = Math.max(1, Math.min(31, +p.x[k])); }); n++;
+          return;
+        }
+        if (!checks[i].checked || !(p.mode === 'edit' || p.mode === 'split' || p.mode === 'add')) return;
+        const mk = (x, base) => {
+          const scope = x.scope === 'per' ? 'per' : 'biz', type = (p.it.find && p.it.find.type) || 'income';
+          const t = Object.assign(base || { id: uid(), type, acc: p.acc, to: null, date: p.it.find.date, created: Date.now() + n, batch: null, rec: null }, {
+            amount: r2(x.amount), cat: ensureCat(scope, type, x.cat, x.emoji || guessEmoji(x.cat, scope, type)), note: x.note != null ? x.note : (base ? base.note : ''), fix: tag });
+          if (scope === 'biz' && lineId(x.line)) t.line = lineId(x.line); else delete t.line;
+          return t;
+        };
+        if (p.hit) {
+          undo.before.push(JSON.parse(JSON.stringify(p.hit)));
+          mk(p.it.into[0], p.hit);
+          for (const x of p.it.into.slice(1)) { const t = mk(x, null); t.acc = p.hit.acc; t.date = p.hit.date; S.txns.push(t); undo.added.push(t.id); }
+        } else for (const x of p.it.into) { const t = mk(x, null); S.txns.push(t); undo.added.push(t.id); }
+        n++;
+      });
+      if (n) S.settings.lastFix = undo;
+      reindex(); save(); closeSheet(); render({ keep: true }); toast(n ? `已修正 ${n} 項` : '沒有勾選任何項目');
+    }, text: '套用勾選的修正' })));
+}
+function importRecurring(j) {
+  const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || liveAccounts().find(a => LIQUID.includes(a.type) && a.owner !== 'biz') || {}).id || null;
+  const items = j.recurring.map(x => {
+    const type = x.type === 'income' ? 'income' : 'expense', scope = x.scope === 'biz' ? 'biz' : 'per';
+    const c = S.categories.find(c => c.scope === scope && c.kind === type && c.name === x.cat);
+    const dup = S.recurring.some(r => r.type === type && (r.note || '') === (x.note || '') && Math.abs(r.amount - x.amount) < 0.005 && r.freq === (x.freq || 'monthly'));
+    return { ...x, type, scope, catId: c ? c.id : null, dup };
+  });
+  const checks = items.map(x => h('input', { type: 'checkbox', checked: !x.dup }));
+  openSheet(j.title || '加入固定收支', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '勾選要加入的固定收支。已經有同名同金額的，預設不勾。' }),
+    h('div', { class: 'list' }, items.map((x, i) => h('label', { class: 'li' }, checks[i],
+      h('span', { class: 'grow' }, h('div', { text: x.note }),
+        h('div', { class: 'small muted', text: `${FREQ[x.freq || 'monthly']} ${x.day} 號，下次 ${+x.next.slice(5, 7)}/${+x.next.slice(8)}，${x.acc || '預設帳戶'}，${x.remind ? '只提醒' : '自動記帳'}${x.dup ? '（已經有了）' : ''}` })),
+      h('span', { class: 'acc-bal ' + (x.type === 'income' ? 'inc' : 'exp'), text: money(x.amount) })))),
+    h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => {
+      let n = 0;
+      items.forEach((x, i) => {
+        if (!checks[i].checked) return;
+        const cat = x.catId || ensureCat(x.scope, x.type, x.cat, x.emoji || guessEmoji(x.cat, x.scope, x.type));
+        S.recurring.push(Object.assign({ id: uid(), type: x.type, amount: r2(x.amount), acc: findAcc(x.acc), to: null, cat, note: x.note || '', freq: x.freq || 'monthly', day: +x.day, next: x.next, end: null, active: true }, x.remind ? { remind: true } : {}));
+        n++;
+      });
+      save(); closeSheet(); if (n) runRecurring(); U.page = 'recurring'; render(); toast(n ? `已加入 ${n} 項` : '沒有勾選任何項目');
+    }, text: '加入勾選的項目' })));
+}
+function undoFix() {
+  const u = S.settings.lastFix; if (!u) return;
+  if (!confirm(`復原「${u.title}」？會改回修正前的樣子。`)) return;
+  const back = new Map(u.before.map(t => [t.id, t])), gone = new Set(u.added);
+  S.txns = S.txns.filter(t => !gone.has(t.id)).map(t => back.get(t.id) || t);
+  for (const x of u.accts || []) { const a = S.accounts.find(a => a.id === x.id); if (a) for (const [k, v] of Object.entries(x)) if (k !== 'id') a[k] = v; }
+  delete S.settings.lastFix; save(); render({ keep: true }); toast('已復原');
+}
+function importAdditions(j) {
+  if (j && j.kind === 'add' && Array.isArray(j.recurring) && !Array.isArray(j.annual)) return importRecurring(j);
+  if (!j || j.kind !== 'add' || !Array.isArray(j.annual)) throw new Error('這不是「加入項目」的檔案');
+  const findAcc = name => (S.accounts.find(a => !a.archived && a.name === name) || S.accounts.find(a => !a.archived && name && (a.name.includes(name) || name.includes(a.name))) || liveAccounts().find(a => LIQUID.includes(a.type) && a.owner !== 'biz') || {}).id || null;
+  const items = j.annual.map(x => ({ ...x, every: Math.max(1, +x.every || 1), dup: S.annual.some(a => a.name === x.name && a.month === +x.month && a.day === +x.day) }));
+  const checks = items.map(x => h('input', { type: 'checkbox', checked: !x.dup }));
+  openSheet('加入年度固定支出', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '勾選要加入的項目。已經有同名同日期的，預設不勾。' }),
+    h('div', { class: 'list' }, items.map((x, i) => h('label', { class: 'li' }, checks[i],
+      h('span', { class: 'grow' }, h('div', { text: x.name }),
+        h('div', { class: 'small muted', text: `${x.every > 1 ? `每 ${x.every} 年` : '每年'} ${x.month}/${x.day}，${x.acc || '預設帳戶'}，${x.auto ? '自動記帳' : '只提醒'}${x.dup ? '（已經有了）' : ''}` })),
+      h('span', { class: 'acc-bal exp', text: money(x.amount) })))),
+    h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => {
+      let n = 0;
+      items.forEach((x, i) => {
+        if (!checks[i].checked) return;
+        const scope = x.scope === 'biz' ? 'biz' : 'per';
+        const cat = ensureCat(scope, 'expense', x.cat || '其他', x.emoji || guessEmoji(x.cat || '', scope, 'expense'));
+        S.annual.push({ id: uid(), name: x.name, amount: r2(x.amount), month: +x.month, day: +x.day, every: x.every, cat, acc: findAcc(x.acc), auto: !!x.auto, active: true, lastYear: +x.lastYear || null });
+        n++;
+      });
+      save(); closeSheet(); if (n) runAnnual(); U.page = 'annual'; render(); toast(n ? `已加入 ${n} 項` : '沒有勾選任何項目');
+    }, text: '加入勾選的項目' })));
+}
+

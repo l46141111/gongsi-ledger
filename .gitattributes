@@ -1,0 +1,6 @@
+# 統一換行字元，避免 Windows 和雲端改同一個檔時整份都變成「有修改」
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary
+*.ttf binary
