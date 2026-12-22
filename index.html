@@ -128,32 +128,6 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .grid2{display:grid;grid-template-columns:1fr;gap:12px}
 @media (min-width:700px){.grid2{grid-template-columns:1fr 1fr}}
 
-/* ---------- hero: a hand of two cards ---------- */
-.hand{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.tcg{position:relative;border-radius:18px;padding:5px;color:#fff;overflow:hidden;text-align:left;min-height:184px;display:flex;width:100%;
-  box-shadow:0 14px 26px -16px var(--glow),0 2px 5px rgba(10,20,40,.12)}
-.tcg.biz{background:linear-gradient(155deg,#3A86E8 0%,#1F58BC 42%,#163F8E 100%);--glow:rgba(23,62,140,.7)}
-.tcg.per{background:linear-gradient(155deg,#FA9358 0%,#E2642A 45%,#A9411A 100%);--glow:rgba(169,65,26,.6)}
-.tcg-inner{flex:1;border-radius:13px;background:var(--surface);color:var(--ink);padding:10px 11px 9px;display:flex;flex-direction:column;position:relative;z-index:1;min-width:0;overflow:hidden}
-.tcg-title{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:700;font-size:16px;letter-spacing:1px;padding-bottom:7px;border-bottom:1px solid var(--hair);position:relative;z-index:1}
-.tcg.biz .tcg-title>span{color:var(--biz)}.tcg.per .tcg-title>span{color:var(--per)}
-.tcg-title small{font-weight:500;font-size:11.5px;letter-spacing:0;color:var(--ink-2);white-space:nowrap}
-.tcg-big{font-family:var(--num);font-weight:700;font-size:clamp(27px,8.6vw,40px);letter-spacing:-.2px;line-height:1;margin-top:auto;padding-top:16px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1}
-.tcg-big::after{content:'';display:block;height:3px;margin-top:6px;width:62%;border-radius:2px;background:radial-gradient(circle,currentColor 1.2px,transparent 1.6px) 0 0/6px 3px repeat-x;opacity:.55}
-.tcg-stats{display:flex;justify-content:space-between;gap:6px;margin-top:9px;padding-top:7px;border-top:1px solid var(--hair);font-size:11.5px;white-space:nowrap;color:var(--ink-2);position:relative;z-index:1}
-.tcg-stats span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tcg-stats b{font-family:var(--num);font-weight:500;font-size:14.5px;margin-left:3px;font-variant-numeric:tabular-nums}
-.tcg .emb{position:absolute;width:128px;height:128px;border-radius:50%;bottom:-40px;z-index:0}
-.tcg.biz .emb{right:-74px;background:var(--biz-wash)}.tcg.per .emb{left:-74px;background:var(--per-wash)}
-.tcg::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;
-  background:linear-gradient(112deg,transparent 32%,rgba(255,255,255,.5) 44%,rgba(190,225,255,.3) 50%,rgba(255,236,200,.25) 55%,transparent 66%);transform:translateX(-130%)}
-.deal .tcg.biz{animation:dealL .62s cubic-bezier(.2,.85,.25,1) both}
-.deal .tcg.per{animation:dealR .62s .07s cubic-bezier(.2,.85,.25,1) both}
-.deal .tcg::after{animation:foil 1.25s .5s ease-out both}
-@keyframes dealL{from{transform:translateY(46px) rotate(-5deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes dealR{from{transform:translateY(46px) rotate(5deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes foil{to{transform:translateX(130%)}}
-.tcg:active{transform:scale(.985)}
 .bridge{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--hair);border-radius:14px;width:100%;text-align:left}
 .bridge .flow{display:flex;align-items:center;gap:3px;flex:none}
 .bridge .flow i{width:9px;height:9px;border-radius:50%;display:block}
@@ -185,7 +159,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 
 /* ---------- accounts ---------- */
 .acc-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair);width:100%;text-align:left}
-.acc-row:first-of-type,.acc-group+.acc-row{border-top:0}
+.acc-row:first-of-type{border-top:0}
 .acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash)}
@@ -697,7 +671,7 @@ function migrate(s) {
   }
   // 美股的庫存成本改用美元（跟證券 App 一樣）；之前填的若看起來是台幣就換算
   for (const hd of s.holdings || []) if (hd.mkt === 'us' && hd.base && !hd.base.cur) {
-    const b = hd.base, q = (s.quotes || {})['US:' + hd.sym], fx = ((s.quotes || {}).FX_USDTWD || {}).p;
+    const b = hd.base, q = (s.quotes || {})['US:' + hd.sym];
     const per = b.shares > 0 ? b.cost / b.shares : 0, pxu = q && q.p > 0 ? q.p : 0;
     b.cur = per && pxu ? (per / pxu < 4 ? 'USD' : 'TWD') : (per && per < 3000 ? 'USD' : 'TWD');
   }
@@ -739,10 +713,6 @@ async function idbDel(k) {
   const db = await openDB();
   return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
 }
-async function idbClear() {
-  const db = await openDB();
-  return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').clear(); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
-}
 /* receipt photos live in IndexedDB as Blobs under img:<id> */
 const delPhotos = ids => Promise.all((ids || []).map(id => idbDel('img:' + id).catch(() => {})));
 const photoURLs = new Map();
@@ -766,7 +736,7 @@ function viewPhoto(id) {
   photoURL(id).then(u => { if (u) box.append(h('img', { src: u, alt: '憑證（點一下放大）', onclick: e => { e.stopPropagation(); box.classList.toggle('zoomed'); } })); });
   document.body.append(box);
 }
-let saveT = null, chain = Promise.resolve(), readOnly = false;
+let saveT = null, chain = Promise.resolve(), readOnly = false, mirrorWarned = false;
 function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); if (CLOUD.ready) cloudSchedule(); }
 /* 每次存檔都先同步寫一份到 localStorage（App 被滑掉也來得及），再寫 IndexedDB；打開時用比較新的那份 */
 function flush() {
@@ -776,6 +746,8 @@ function flush() {
   const snap = JSON.stringify(S);
   let mirrored = false;
   try { localStorage.setItem('gongsi-state', snap); mirrored = true; } catch (_) { try { localStorage.removeItem('gongsi-state'); } catch (__) {} }
+  if (mirrored) mirrorWarned = false;
+  else if (!mirrorWarned) { mirrorWarned = true; toast('資料太大，手機只存得下一份（記帳照常）。請到「設定 → 備份」匯出備份檔'); }
   chain = chain.then(() => idbSet('state', snap)).catch(e => {
     console.error(e); if (!mirrored) toast('儲存失敗：' + (e && e.message || e) + '，請先匯出備份');
   });
@@ -831,7 +803,7 @@ const accName = id => { const a = accMap.get(id); return a ? a.name : '（已刪
 const sortedCats = (scope, kind, withArchived) => S.categories.filter(c => c.scope === scope && c.kind === kind && (withArchived || !c.archived)).sort((a, b) => a.order - b.order);
 const liveAccounts = () => S.accounts.filter(a => !a.archived).sort((a, b) => a.order - b.order);
 
-/* 投資項目（例如高雄轉交廚）是另外一包錢：媽媽給的資金、轉進去的錢、還款和利息都「另計」，
+/* 投資項目（例如入股別人的店）是另外一包錢：別人給的資金、轉進去的錢、還款和利息都「另計」，
    不算進收入、支出、結餘、圖表、預算和淨資產，只在投資項目卡片看 */
 const isVenAcc = id => { const a = accMap.get(id); return !!a && a.type === 'venture'; };
 const sepOf = t => (t.ven && accMap.has(t.ven) ? t.ven : null) || (isVenAcc(t.acc) ? t.acc : null) || (t.type === 'transfer' && isVenAcc(t.to) ? t.to : null);
@@ -878,7 +850,6 @@ function fiscalOf(date) {
   if (s > 1 && d >= s) return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
   return { y, m };
 }
-const periodLabel = p => p.mode === 'year' ? `${p.y} 年` : `${p.y} 年 ${p.m} 月`;
 const rangeLabel = ([a, b]) => `${+a.slice(5, 7)}/${+a.slice(8)} – ${+b.slice(5, 7)}/${+b.slice(8)}`;
 function customSpent(cb, list) {
   const set = new Set(cb.cats || []);
@@ -1322,27 +1293,6 @@ function bookList() {
   if (U.select) wrap.append(selectBar(list));
   return wrap;
 }
-/* ---- hero: the two scopes as a hand of trading cards ---- */
-let dealt = false;
-const plain = n => S.settings.hide ? '••' : (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('zh-TW');
-function heroHand(sum, p) {
-  const b = sum.biz, s = sum.per, profit = b.inc - b.exp, word = p.mode === 'year' ? '今年' : '本月';
-  const sgn = n => n > 0 ? 'inc' : n < 0 ? 'exp' : '';
-  const card = (scope, title, sub, big, bigCls, stats, onclick) => {
-    const len = big.length;
-    return h('button', { class: 'tcg ' + scope, onclick, 'aria-label': `${title}，${sub} ${big}` },
-      h('span', { class: 'emb' }),
-      h('span', { class: 'tcg-inner' },
-        h('span', { class: 'tcg-title' }, h('span', { text: title }), h('small', { text: sub })),
-        h('span', { class: 'tcg-big ' + bigCls, style: len > 11 ? { fontSize: '22px' } : len > 8 ? { fontSize: 'clamp(23px,7vw,32px)' } : null, text: big }),
-        h('span', { class: 'tcg-stats' }, stats.map(([k, v, c]) => h('span', {}, k, h('b', { class: v === '0' ? '' : c, text: v }))))));
-  };
-  const hand = h('div', { class: 'hand' + (dealt ? '' : ' deal') },
-    card('biz', '工作室', word + '損益', money(profit, { sign: true }), sgn(profit), [['收', plain(b.inc), 'inc'], ['成本', plain(b.exp), 'exp']], () => goList({ scope: 'biz' })),
-    card('per', '個人', word + '支出', money(s.exp), s.exp ? 'exp' : '', [['收', plain(s.inc), 'inc'], ['結餘', plain(s.inc - s.exp), sgn(s.inc - s.exp)]], () => goList({ scope: 'per' })));
-  dealt = true;
-  return h('div', {}, hand, settleBridge());
-}
 /* ---- 公私往來: how much studio money is sitting in personal accounts ---- */
 const ownerOf = id => { const a = accMap.get(id); return a && a.owner === 'biz' ? 'biz' : 'per'; };
 /* 公司帳戶（例如元大）也會用來付個人的錢（定期定額、房租），所以只算三種：
@@ -1768,14 +1718,6 @@ function trendCard() {
     h('div', { class: 'sec-title' }, h('span', {}, h('span', { class: 'dot per', style: { marginRight: '6px' } }), '個人每月支出')),
     columnChart({ labels, values: pexp, color: 'var(--loss-bar)', focus, tips: tipsP }));
 }
-function recentCard(list) {
-  const items = sortTx(list.slice()).slice(0, 6);
-  const card = h('section', { class: 'card', style: { paddingBottom: '6px' } },
-    h('div', { class: 'card-head' }, h('span', { class: 'tag', text: '最近記錄' }), h('button', { class: 'link', onclick: () => goList({}), text: '全部明細' })));
-  if (!items.length) card.append(h('div', { class: 'empty', text: '這段期間還沒有記錄。按右下角「記一筆」開始。' }));
-  else card.append(h('div', { style: { margin: '6px -16px 0' } }, items.map(t => txnRow(t))));
-  return card;
-}
 
 /* ============ transaction row ============ */
 /* 記錄向左滑出「刪除」；刪了可以按提示上的「復原」 */
@@ -2038,7 +1980,7 @@ function openEditor(t0, preset = {}) {
     const px = num(e.px || (got ? Math.round(got.px * 100) / 100 : ''), '例如 612.35', '成交價（美元）');
     const fee = num(e.fee != null ? e.fee : dcaUSFee(hold), '0', '手續費（美元）');
     const fx = num(e.fx || t0.fx || (got ? got.fx : '') || fxNow() || '', '例如 32.1', '匯率');
-    const ntd = num(e.est === false && e.ntd ? e.ntd : '', '例如 1426', '實際扣款（台幣）');
+    const ntd = num(e.est === false && e.ntd ? e.ntd : '', '例如 2883', '實際扣款（台幣）');
     const status = e.shares ? (e.est ? `用 ${e.src === 'quote' ? '這幾天的股價' : '自動記帳當時的股價'} US$${pxTxt(e.px)}、匯率 ${e.fx} 估算${e.trade ? `：成交 US$${pxTxt(e.trade)}、${shTxt(e.shares)} 股` : ''}。跟成交通知不同就照通知填下面；填了實際扣款的台幣，匯率會自己算。` : '已照成交通知修正。')
       : '還沒抓到股價和匯率，先記扣款金額；抓到後會自動估算。';
     const msg = h('div', { class: 'small', style: { marginTop: '6px' } });
@@ -3213,7 +3155,7 @@ function priceTWD(hd) {
   const fx = S.quotes.FX_USDTWD; return fx && fx.p > 0 ? q.p * fx.p : null;
 }
 function estShares(hd, amount) { const px = priceTWD(hd); return px ? amount / px : null; }
-/* 台股定期定額只買整股，零頭退回。照元大 2026/12/7 的扣款結果通知：
+/* 台股定期定額只買整股，零頭退回。照券商的扣款結果通知：
    股數 = 扣款金額 ÷ 前一個交易日收盤價（當天的參考價），取整數；
    成交價接近當天的成交均價（成交金額 ÷ 成交股數）；退款 = 扣款 − 股數 × 成交價（捨去小數），沒有另外扣手續費。
    實際成交價不公開，所以用均價估，使用者可依通知改成實際數字。 */
@@ -3222,7 +3164,7 @@ const dcaWhole = hd => !!hd && hd.mkt !== 'us' && !(hd.dca && hd.dca.whole === f
 /* 美股定期定額：台幣扣款換成美元，扣掉手續費後買小數股（取到小數點後幾位，捨去），剩下的退回。
    自動記帳時用當時的股價和匯率估，使用者可依扣款結果通知改成實際數字。 */
 const DCA_US_DP = 5;
-/* 照 VOO 12/14 成交通知（申購 NT$1,500 → 成交金額 US$43.00、股數 0.06612、手續費 US$0.04、實扣 NT$1,426）推出來的規則：
+/* 照券商的成交通知推出來的規則（例如申購 NT$3,000、匯率 30 → 成交金額 US$96、成交價 480、股數 0.2、手續費 US$0.10、實扣 NT$2,883）：
    成交金額 = 扣款金額換成美元、先預留一點（匯率和股價變動），取到整數美元；股數 = 成交金額 ÷ 成交價，四捨五入到小數點後 5 位；
    手續費 = 成交金額 × 0.1%（取到分）；實扣台幣 = (成交金額 + 手續費) × 匯率，剩下的退回。預留幾 % 只有一張通知，先用 4%。 */
 const DCA_US_RULE = { dp: 5, step: 1, reserve: 4, feePct: 0.1, feeUsd: 0 };
@@ -4015,7 +3957,7 @@ function openPayout(cat, pre) {
   const date = h('input', { type: 'date', value: todayStr(), 'aria-label': '進帳日期' });
   const accSel = h('select', { 'aria-label': '進帳帳戶' });
   const draw = () => {
-    const cands = S.orders.filter(o => o.cat === cat && ['sent', 'got'].includes(orderState(o))).sort((a, b) => (a.gotAt || a.date || '').localeCompare(b.gotAt || b.date || ''));
+    const cands = S.orders.filter(o => o.cat === cat && (['sent', 'got'].includes(orderState(o)) || (orderState(o) === 'todo' && (pre || []).includes(o.id)))).sort((a, b) => (a.gotAt || a.date || '').localeCompare(b.gotAt || b.date || ''));
     if (!pre && !picked.size) cands.filter(o => orderState(o) === 'got' && (!orderPayDate(o) || orderPayDate(o) <= todayStr())).forEach(o => picked.add(o.id));
     const lostList = S.orders.filter(o => o.cat === cat && o.shipLost && !(o.shipLostPaid && S.txns.some(t => t.id === o.shipLostPaid)));
     if (lost == null) lost = new Set(lostList.map(o => o.id));

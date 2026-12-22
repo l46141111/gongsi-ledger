@@ -12,7 +12,10 @@ if (fs.existsSync(fbPath)) {
   const n = re => (md.match(re) || []).length;
   const open = md.split('\n').filter(l => /^\|/.test(l) && /\|\s*(待決定|還要改|做了・等 ?(?:你驗|Wei [玩用驗]))[^|]*\|/.test(l)).map(l => l.split('|').map(c => c.trim()).filter(Boolean)).slice(0, 4);
   out.push(`FEEDBACK.md：沒做 ${n(/\|\s*沒做\s*\|/g)}、還要改 ${n(/\|\s*還要改\s*\|/g)}、等 Wei 玩 ${n(/\|\s*做了・等 ?(?:你驗|Wei [玩用驗])[^|]*\|/g)}、待決定 ${n(/\|\s*待決定\s*\|/g)}`);
-  for (const c of open) out.push(`  - ${c.find(x => /待決定|還要改|做了・等/.test(x))}：${(c.find(x => x.length > 12) || c[1] || '').slice(0, 60)}`);
+  for (const c of open) {
+    const st = c.find(x => /待決定|還要改|做了・等/.test(x));
+    out.push(`  - ${st.split('（')[0]}：${(c.find(x => x !== st && x.length > 12) || c[1] || '').slice(0, 60)}`);
+  }
   if (/狀態不明/.test(md)) out.push('  - 還有「搬家時狀態不明」的項目：先跟 Wei 對過再動那些功能');
 }
 const last = git('log', '-1', '--format=%ad %s', '--date=short'); if (last) out.push(`最近 commit：${last}`);

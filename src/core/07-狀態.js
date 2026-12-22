@@ -124,7 +124,7 @@ function migrate(s) {
   }
   // 美股的庫存成本改用美元（跟證券 App 一樣）；之前填的若看起來是台幣就換算
   for (const hd of s.holdings || []) if (hd.mkt === 'us' && hd.base && !hd.base.cur) {
-    const b = hd.base, q = (s.quotes || {})['US:' + hd.sym], fx = ((s.quotes || {}).FX_USDTWD || {}).p;
+    const b = hd.base, q = (s.quotes || {})['US:' + hd.sym];
     const per = b.shares > 0 ? b.cost / b.shares : 0, pxu = q && q.p > 0 ? q.p : 0;
     b.cur = per && pxu ? (per / pxu < 4 ? 'USD' : 'TWD') : (per && per < 3000 ? 'USD' : 'TWD');
   }

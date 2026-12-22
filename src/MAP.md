@@ -5,7 +5,7 @@
 | 檔案 | KB | 裡面的段落 |
 | --- | --- | --- |
 | shell/01-開頭.html | 1 |  |
-| styles/02-主要樣式.css | 26 | top bar；layout；hero: a hand of two cards；category bars；accounts；transactions；filters；calendar；buttons；settings；tab bar & add button；記帳本 / 錢包 summary；圖表分析；sheet |
+| styles/02-主要樣式.css | 23 | top bar；layout；category bars；accounts；transactions；filters；calendar；buttons；settings；tab bar & add button；記帳本 / 錢包 summary；圖表分析；sheet |
 | styles/03-記帳輸入樣式.css | 11 | editor；charts；tables；import；photos；lock |
 | shell/04-畫面外框.html | 1 |  |
 | core/05-開頭.js | 1 |  |
@@ -15,7 +15,7 @@
 | core/09-索引與計算.js | 11 | indexes & math；recurring；UI primitives |
 | ui/10-圖表元件.js | 7 | charts；top bar & tabs |
 | art/11-圖示與常數.js | 9 | icons (inline SVG, constant mark…；render |
-| ui/12-首頁.js | 9 | HOME；hero: the two scopes as a hand o… |
+| ui/12-首頁.js | 7 | HOME |
 | logic/13-公私往來.js | 25 | 公私往來: how much studio money is s… |
 | ui/14-圖表分析.js | 8 | 圖表分析 |
 | ui/15-單筆記錄列.js | 5 | transaction row |

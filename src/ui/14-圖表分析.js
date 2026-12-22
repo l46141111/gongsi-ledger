@@ -93,12 +93,4 @@ function trendCard() {
     h('div', { class: 'sec-title' }, h('span', {}, h('span', { class: 'dot per', style: { marginRight: '6px' } }), '個人每月支出')),
     columnChart({ labels, values: pexp, color: 'var(--loss-bar)', focus, tips: tipsP }));
 }
-function recentCard(list) {
-  const items = sortTx(list.slice()).slice(0, 6);
-  const card = h('section', { class: 'card', style: { paddingBottom: '6px' } },
-    h('div', { class: 'card-head' }, h('span', { class: 'tag', text: '最近記錄' }), h('button', { class: 'link', onclick: () => goList({}), text: '全部明細' })));
-  if (!items.length) card.append(h('div', { class: 'empty', text: '這段期間還沒有記錄。按右下角「記一筆」開始。' }));
-  else card.append(h('div', { style: { margin: '6px -16px 0' } }, items.map(t => txnRow(t))));
-  return card;
-}
 

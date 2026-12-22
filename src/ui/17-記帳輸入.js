@@ -91,7 +91,7 @@ function openEditor(t0, preset = {}) {
     const px = num(e.px || (got ? Math.round(got.px * 100) / 100 : ''), '例如 612.35', '成交價（美元）');
     const fee = num(e.fee != null ? e.fee : dcaUSFee(hold), '0', '手續費（美元）');
     const fx = num(e.fx || t0.fx || (got ? got.fx : '') || fxNow() || '', '例如 32.1', '匯率');
-    const ntd = num(e.est === false && e.ntd ? e.ntd : '', '例如 1426', '實際扣款（台幣）');
+    const ntd = num(e.est === false && e.ntd ? e.ntd : '', '例如 2883', '實際扣款（台幣）');
     const status = e.shares ? (e.est ? `用 ${e.src === 'quote' ? '這幾天的股價' : '自動記帳當時的股價'} US$${pxTxt(e.px)}、匯率 ${e.fx} 估算${e.trade ? `：成交 US$${pxTxt(e.trade)}、${shTxt(e.shares)} 股` : ''}。跟成交通知不同就照通知填下面；填了實際扣款的台幣，匯率會自己算。` : '已照成交通知修正。')
       : '還沒抓到股價和匯率，先記扣款金額；抓到後會自動估算。';
     const msg = h('div', { class: 'small', style: { marginTop: '6px' } });

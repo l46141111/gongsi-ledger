@@ -11,7 +11,7 @@ const accName = id => { const a = accMap.get(id); return a ? a.name : '（已刪
 const sortedCats = (scope, kind, withArchived) => S.categories.filter(c => c.scope === scope && c.kind === kind && (withArchived || !c.archived)).sort((a, b) => a.order - b.order);
 const liveAccounts = () => S.accounts.filter(a => !a.archived).sort((a, b) => a.order - b.order);
 
-/* 投資項目（例如高雄轉交廚）是另外一包錢：媽媽給的資金、轉進去的錢、還款和利息都「另計」，
+/* 投資項目（例如入股別人的店）是另外一包錢：別人給的資金、轉進去的錢、還款和利息都「另計」，
    不算進收入、支出、結餘、圖表、預算和淨資產，只在投資項目卡片看 */
 const isVenAcc = id => { const a = accMap.get(id); return !!a && a.type === 'venture'; };
 const sepOf = t => (t.ven && accMap.has(t.ven) ? t.ven : null) || (isVenAcc(t.acc) ? t.acc : null) || (t.type === 'transfer' && isVenAcc(t.to) ? t.to : null);
@@ -58,7 +58,6 @@ function fiscalOf(date) {
   if (s > 1 && d >= s) return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
   return { y, m };
 }
-const periodLabel = p => p.mode === 'year' ? `${p.y} 年` : `${p.y} 年 ${p.m} 月`;
 const rangeLabel = ([a, b]) => `${+a.slice(5, 7)}/${+a.slice(8)} – ${+b.slice(5, 7)}/${+b.slice(8)}`;
 function customSpent(cb, list) {
   const set = new Set(cb.cats || []);

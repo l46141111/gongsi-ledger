@@ -222,7 +222,7 @@ function openPayout(cat, pre) {
   const date = h('input', { type: 'date', value: todayStr(), 'aria-label': '進帳日期' });
   const accSel = h('select', { 'aria-label': '進帳帳戶' });
   const draw = () => {
-    const cands = S.orders.filter(o => o.cat === cat && ['sent', 'got'].includes(orderState(o))).sort((a, b) => (a.gotAt || a.date || '').localeCompare(b.gotAt || b.date || ''));
+    const cands = S.orders.filter(o => o.cat === cat && (['sent', 'got'].includes(orderState(o)) || (orderState(o) === 'todo' && (pre || []).includes(o.id)))).sort((a, b) => (a.gotAt || a.date || '').localeCompare(b.gotAt || b.date || ''));
     if (!pre && !picked.size) cands.filter(o => orderState(o) === 'got' && (!orderPayDate(o) || orderPayDate(o) <= todayStr())).forEach(o => picked.add(o.id));
     const lostList = S.orders.filter(o => o.cat === cat && o.shipLost && !(o.shipLostPaid && S.txns.some(t => t.id === o.shipLostPaid)));
     if (lost == null) lost = new Set(lostList.map(o => o.id));

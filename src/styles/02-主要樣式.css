@@ -110,32 +110,6 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .grid2{display:grid;grid-template-columns:1fr;gap:12px}
 @media (min-width:700px){.grid2{grid-template-columns:1fr 1fr}}
 
-/* ---------- hero: a hand of two cards ---------- */
-.hand{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.tcg{position:relative;border-radius:18px;padding:5px;color:#fff;overflow:hidden;text-align:left;min-height:184px;display:flex;width:100%;
-  box-shadow:0 14px 26px -16px var(--glow),0 2px 5px rgba(10,20,40,.12)}
-.tcg.biz{background:linear-gradient(155deg,#3A86E8 0%,#1F58BC 42%,#163F8E 100%);--glow:rgba(23,62,140,.7)}
-.tcg.per{background:linear-gradient(155deg,#FA9358 0%,#E2642A 45%,#A9411A 100%);--glow:rgba(169,65,26,.6)}
-.tcg-inner{flex:1;border-radius:13px;background:var(--surface);color:var(--ink);padding:10px 11px 9px;display:flex;flex-direction:column;position:relative;z-index:1;min-width:0;overflow:hidden}
-.tcg-title{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:700;font-size:16px;letter-spacing:1px;padding-bottom:7px;border-bottom:1px solid var(--hair);position:relative;z-index:1}
-.tcg.biz .tcg-title>span{color:var(--biz)}.tcg.per .tcg-title>span{color:var(--per)}
-.tcg-title small{font-weight:500;font-size:11.5px;letter-spacing:0;color:var(--ink-2);white-space:nowrap}
-.tcg-big{font-family:var(--num);font-weight:700;font-size:clamp(27px,8.6vw,40px);letter-spacing:-.2px;line-height:1;margin-top:auto;padding-top:16px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;z-index:1}
-.tcg-big::after{content:'';display:block;height:3px;margin-top:6px;width:62%;border-radius:2px;background:radial-gradient(circle,currentColor 1.2px,transparent 1.6px) 0 0/6px 3px repeat-x;opacity:.55}
-.tcg-stats{display:flex;justify-content:space-between;gap:6px;margin-top:9px;padding-top:7px;border-top:1px solid var(--hair);font-size:11.5px;white-space:nowrap;color:var(--ink-2);position:relative;z-index:1}
-.tcg-stats span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tcg-stats b{font-family:var(--num);font-weight:500;font-size:14.5px;margin-left:3px;font-variant-numeric:tabular-nums}
-.tcg .emb{position:absolute;width:128px;height:128px;border-radius:50%;bottom:-40px;z-index:0}
-.tcg.biz .emb{right:-74px;background:var(--biz-wash)}.tcg.per .emb{left:-74px;background:var(--per-wash)}
-.tcg::after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;
-  background:linear-gradient(112deg,transparent 32%,rgba(255,255,255,.5) 44%,rgba(190,225,255,.3) 50%,rgba(255,236,200,.25) 55%,transparent 66%);transform:translateX(-130%)}
-.deal .tcg.biz{animation:dealL .62s cubic-bezier(.2,.85,.25,1) both}
-.deal .tcg.per{animation:dealR .62s .07s cubic-bezier(.2,.85,.25,1) both}
-.deal .tcg::after{animation:foil 1.25s .5s ease-out both}
-@keyframes dealL{from{transform:translateY(46px) rotate(-5deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes dealR{from{transform:translateY(46px) rotate(5deg);opacity:0}to{transform:none;opacity:1}}
-@keyframes foil{to{transform:translateX(130%)}}
-.tcg:active{transform:scale(.985)}
 .bridge{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--hair);border-radius:14px;width:100%;text-align:left}
 .bridge .flow{display:flex;align-items:center;gap:3px;flex:none}
 .bridge .flow i{width:9px;height:9px;border-radius:50%;display:block}
@@ -167,7 +141,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 
 /* ---------- accounts ---------- */
 .acc-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair);width:100%;text-align:left}
-.acc-row:first-of-type,.acc-group+.acc-row{border-top:0}
+.acc-row:first-of-type{border-top:0}
 .acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash)}

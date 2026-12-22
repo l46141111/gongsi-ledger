@@ -90,24 +90,3 @@ function bookList() {
   if (U.select) wrap.append(selectBar(list));
   return wrap;
 }
-/* ---- hero: the two scopes as a hand of trading cards ---- */
-let dealt = false;
-const plain = n => S.settings.hide ? '••' : (n < 0 ? '−' : '') + Math.abs(Math.round(n)).toLocaleString('zh-TW');
-function heroHand(sum, p) {
-  const b = sum.biz, s = sum.per, profit = b.inc - b.exp, word = p.mode === 'year' ? '今年' : '本月';
-  const sgn = n => n > 0 ? 'inc' : n < 0 ? 'exp' : '';
-  const card = (scope, title, sub, big, bigCls, stats, onclick) => {
-    const len = big.length;
-    return h('button', { class: 'tcg ' + scope, onclick, 'aria-label': `${title}，${sub} ${big}` },
-      h('span', { class: 'emb' }),
-      h('span', { class: 'tcg-inner' },
-        h('span', { class: 'tcg-title' }, h('span', { text: title }), h('small', { text: sub })),
-        h('span', { class: 'tcg-big ' + bigCls, style: len > 11 ? { fontSize: '22px' } : len > 8 ? { fontSize: 'clamp(23px,7vw,32px)' } : null, text: big }),
-        h('span', { class: 'tcg-stats' }, stats.map(([k, v, c]) => h('span', {}, k, h('b', { class: v === '0' ? '' : c, text: v }))))));
-  };
-  const hand = h('div', { class: 'hand' + (dealt ? '' : ' deal') },
-    card('biz', '工作室', word + '損益', money(profit, { sign: true }), sgn(profit), [['收', plain(b.inc), 'inc'], ['成本', plain(b.exp), 'exp']], () => goList({ scope: 'biz' })),
-    card('per', '個人', word + '支出', money(s.exp), s.exp ? 'exp' : '', [['收', plain(s.inc), 'inc'], ['結餘', plain(s.inc - s.exp), sgn(s.inc - s.exp)]], () => goList({ scope: 'per' })));
-  dealt = true;
-  return h('div', {}, hand, settleBridge());
-}

@@ -33,10 +33,6 @@ async function idbDel(k) {
   const db = await openDB();
   return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
 }
-async function idbClear() {
-  const db = await openDB();
-  return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').clear(); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
-}
 /* receipt photos live in IndexedDB as Blobs under img:<id> */
 const delPhotos = ids => Promise.all((ids || []).map(id => idbDel('img:' + id).catch(() => {})));
 const photoURLs = new Map();
@@ -60,7 +56,7 @@ function viewPhoto(id) {
   photoURL(id).then(u => { if (u) box.append(h('img', { src: u, alt: '憑證（點一下放大）', onclick: e => { e.stopPropagation(); box.classList.toggle('zoomed'); } })); });
   document.body.append(box);
 }
-let saveT = null, chain = Promise.resolve(), readOnly = false;
+let saveT = null, chain = Promise.resolve(), readOnly = false, mirrorWarned = false;
 function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); if (CLOUD.ready) cloudSchedule(); }
 /* 每次存檔都先同步寫一份到 localStorage（App 被滑掉也來得及），再寫 IndexedDB；打開時用比較新的那份 */
 function flush() {
@@ -70,6 +66,8 @@ function flush() {
   const snap = JSON.stringify(S);
   let mirrored = false;
   try { localStorage.setItem('gongsi-state', snap); mirrored = true; } catch (_) { try { localStorage.removeItem('gongsi-state'); } catch (__) {} }
+  if (mirrored) mirrorWarned = false;
+  else if (!mirrorWarned) { mirrorWarned = true; toast('資料太大，手機只存得下一份（記帳照常）。請到「設定 → 備份」匯出備份檔'); }
   chain = chain.then(() => idbSet('state', snap)).catch(e => {
     console.error(e); if (!mirrored) toast('儲存失敗：' + (e && e.message || e) + '，請先匯出備份');
   });
