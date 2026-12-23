@@ -87,11 +87,11 @@ async def main():
                 check(f'{tag}：{k} 沒變', a[k] == c[k], json.dumps([a[k], c[k]], ensure_ascii=False)[:300])
         same('升級', old, new)
         n = await pg.evaluate("async () => { let n = 0; for (let i = 0; i < 3; i++) if (await window.__gongsi.idbGet('img:p' + i)) n++; return n; }"); check('升級：憑證照片都在', n == 3, n)
-        snaps = await pg.evaluate("async () => { const L = (await window.__gongsi.snapList()).filter(x => x.reason.startsWith('更新到')); return { n: L.length, same: L.length ? JSON.parse(await window.__gongsi.idbGet(L[0].key)).txns.length : 0 }; }")
+        snaps = await pg.evaluate("async v => { const L = (await window.__gongsi.snapList()).filter(x => x.reason.startsWith('更新到 v' + v)); return { n: L.length, same: L.length ? JSON.parse(await window.__gongsi.idbGet(L[0].key)).txns.length : 0 }; }", v1)
         check('升級：自動留了一份升級前的快照', snaps['n'] == 1 and snaps['same'] == len(old['txns']), snaps)
         await pg.reload(); await pg.wait_for_function('window.__gongsi && window.__gongsi.S'); await pg.wait_for_timeout(500)
         check('升級：再打開一次，不會重複升級或重複記帳', (await pg.evaluate(SNAP))['txns'] == new['txns'])
-        check('升級：再打開一次，不會重複留升級快照', await pg.evaluate("async () => (await window.__gongsi.snapList()).filter(x => x.reason.startsWith('更新到')).length") == 1)
+        check('升級：再打開一次，不會重複留升級快照', await pg.evaluate("async v => (await window.__gongsi.snapList()).filter(x => x.reason.startsWith('更新到 v' + v)).length", v1) == 1)
 
         # 2. 舊備份在新手機還原
         print('── 舊備份在全新的手機還原')
