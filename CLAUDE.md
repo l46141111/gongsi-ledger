@@ -20,6 +20,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 - **開工**：`git fetch origin`，從 `origin/next` 開分支。
 - **收工**：更新 `FEEDBACK.md` → `node .claude/studio/integrate.mjs --check` → commit、push、開 PR 到 `next`，這些不用問 Wei。沒做完就開草稿 PR。
 - PR 檢查通過會自動合併進 `next`；沒過會在 PR 留言寫原因，在同一個分支修好再推。
+- **回報總部是自動的**：進度有變時，Stop hook（`.claude/studio/report.mjs`）會請你把一份報告檔寫進 Wei 的大地圖。這是 Wei 要的，照它說的寫一次就好；沒有工具或寫不進去就跳過。
 - `next` 是待發佈的版本。**合併到 `main` 就等於上線，要 Wei 說「可以發佈」。**
 <!-- 共用規則結束 -->
 
