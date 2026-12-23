@@ -32,3 +32,5 @@ const last = git('log', '-1', '--format=%ad %s', '--date=short'); if (last) out.
 const dirty = git('status', '--porcelain'); if (dirty) out.push(`有 ${dirty.split('\n').length} 個檔案改了還沒 commit`);
 if (fs.existsSync(path.join(proj, 'src', 'parts.json'))) out.push('這個專案已拆成模組：改 src/，index.html 會自動重建；不要讀或改 index.html。');
 if (out.length) console.log('【專案現況】\n' + out.join('\n'));
+// 記下開工時的樣子；做完有變，Stop hook 會自動回報總部的大地圖
+try { execFileSync(process.execPath, [path.join(proj, '.claude', 'studio', 'report.mjs'), '--start'], { stdio: 'ignore', timeout: 40000 }); } catch { /* 不影響開工 */ }

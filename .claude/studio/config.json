@@ -2,6 +2,23 @@
   "note": "由 dev-hub/studio/tools/share.mjs 產生，不要手改",
   "base": "next",
   "publish": true,
+  "owner": "l46141111",
+  "map": "https://claude.ai/artifact/24n1EJ5CXckKfatFpyLonZ",
+  "departments": [
+    "企劃",
+    "美術",
+    "文字",
+    "考據",
+    "技術",
+    "發布"
+  ],
+  "me": {
+    "id": "gongsi-ledger",
+    "name": "公私分明記帳",
+    "type": "tool",
+    "play": "https://l46141111.github.io/gongsi-ledger/",
+    "deploy": "GitHub Pages"
+  },
   "setup": [
     "python -m pip install -q --break-system-packages playwright"
   ],
@@ -30,6 +47,7 @@
     ".claude/skills/wrap/SKILL.md",
     ".claude/studio/integrate.mjs",
     ".claude/studio/lint.mjs",
+    ".claude/studio/report.mjs",
     ".claude/studio/smoke.py",
     ".github/workflows/studio.yml",
     "tools/absorb.mjs",
