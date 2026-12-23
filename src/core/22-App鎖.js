@@ -33,14 +33,28 @@ function askPin(title, onDone) {
     h('p', { class: 'note small', text: '4 到 6 位數字' }), dots, pad,
     h('button', { class: 'btn primary block', style: { marginTop: '12px' }, onclick: () => { if (pin.length < 4) return toast('至少 4 位數'); const p = pin; closeSheet(); onDone(p); }, text: '確定' })));
 }
+/* 刷臉通過就能換新密碼，不用清空資料。沒輸入完就離開，舊密碼照舊有效 */
+function newPin(title, onDone) {
+  askPin(title, p1 => askPin('再輸入一次', p2 => p1 === p2 ? onDone(p1) : toast('兩次密碼不一樣，密碼沒有改')));
+}
+async function resetPinByBio(L, passed) {
+  try { await bioCheck(L.cred); } catch (e) { return toast('Face ID 沒有通過，密碼沒有改'); }
+  if (passed) passed();
+  newPin('設定新密碼', async p => {
+    try {
+      const salt = b64u(crypto.getRandomValues(new Uint8Array(16)));
+      S.settings.lock = { ...S.settings.lock, salt, hash: await sha(salt + p) };
+      save(); render({ keep: true }); toast('密碼改好了');
+    } catch (e) { toast(e.message); }
+  });
+}
 async function editLock() {
   const L = S.settings.lock;
   const bio = await bioAvailable();
   const body = h('div', {},
     h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼時，要先存下一份上鎖的備份檔，才能清除資料重新開始。那份檔案要用原本的密碼打開。' }));
   if (!L) {
-    body.append(h('button', { class: 'btn primary block', onclick: () => askPin('設定密碼', p1 => askPin('再輸入一次', async p2 => {
-      if (p1 !== p2) return toast('兩次密碼不一樣');
+    body.append(h('button', { class: 'btn primary block', onclick: () => newPin('設定密碼', async p1 => {
       try {
         const salt = b64u(crypto.getRandomValues(new Uint8Array(16)));
         S.settings.lock = { salt, hash: await sha(salt + p1), cred: null };
@@ -49,10 +63,11 @@ async function editLock() {
         }
         save(); render({ keep: true }); toast('App 鎖已開啟');
       } catch (e) { toast(e.message); }
-    })), text: '開啟 App 鎖' }));
+    }), text: '開啟 App 鎖' }));
   } else {
     if (bio && !L.cred) body.append(h('button', { class: 'btn block', style: { marginBottom: '8px' }, onclick: async () => { try { L.cred = await bioCreate(); save(); closeSheet(); render({ keep: true }); toast('已開啟 Face ID / Touch ID'); } catch (e) { toast('沒有完成設定'); } }, text: '加上 Face ID / Touch ID' }));
     if (L.cred) body.append(h('button', { class: 'btn block', style: { marginBottom: '8px' }, onclick: () => { L.cred = null; save(); closeSheet(); render({ keep: true }); toast('已關閉 Face ID，改用密碼'); }, text: '關閉 Face ID / Touch ID' }));
+    if (L.cred) body.append(h('button', { class: 'btn block', style: { marginBottom: '8px' }, onclick: () => resetPinByBio(L), text: '用 Face ID 換新密碼' }));
     body.append(h('button', { class: 'btn block danger', onclick: () => askPin('輸入目前密碼', async p => {
       if (await sha(L.salt + p) !== L.hash) return toast('密碼錯誤');
       S.settings.lock = null; save(); render({ keep: true }); toast('App 鎖已關閉');
@@ -77,6 +92,10 @@ function forgotPin(L, box, unlock) {
   }, text: '2. 清除這支手機上的資料' });
   const pane = h('div', { id: 'forgot' }, h('div', { class: 'card' },
     h('h2', { text: '忘記密碼' }),
+    L.cred ? h('div', { style: { marginBottom: '14px' } },
+      h('p', { class: 'note', text: '這支手機有開 Face ID，刷臉通過就能直接設新密碼，資料都會留著。' }),
+      h('button', { class: 'btn primary block', onclick: () => resetPinByBio(L, () => { pane.remove(); unlock(); }), text: '用 Face ID 換新密碼' }),
+      h('p', { class: 'note', style: { marginTop: '14px' }, text: 'Face ID 也不能用的話，才用下面的方法。' })) : null,
     h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' + (cl ? '你有開雲端備份，也可以用雲端密碼從雲端還原。' : '') }),
     msg, saveBtn, wipeBtn,
     h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => pane.remove(), text: '返回，再試一次密碼' })));

@@ -161,6 +161,38 @@ async def main():
         await unlock_file('1357'); af = await p3.evaluate(SNAP); check('忘記密碼：用原本的密碼還原，記錄都回來', af['txns'] == b4['txns'] and af['settle'] == b4['settle'] and af['accounts'] == b4['accounts'])
         check('忘記密碼：照片也回來', await p3.evaluate("async () => !!(await window.__gongsi.idbGet('img:p0'))"))
         await p3.reload(); await ready(); await p3.wait_for_timeout(500); check('忘記密碼：還原後不會又被舊密碼鎖住', await p3.locator('#lock').count() == 0)
+
+        # 8. 用 Face ID 換新密碼（Chrome 的模擬驗證器；iPhone 的 Face ID 要實機看）
+        print('── 用 Face ID 換新密碼')
+        c4 = await b.new_context(viewport={'width': 375, 'height': 667}, service_workers='block'); await c4.route(lambda u: 'localhost' not in u, lambda r: r.abort())
+        p4 = await c4.new_page(); p4.on('pageerror', lambda e: errs.append(str(e))); p4.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        cdp = await c4.new_cdp_session(p4); await cdp.send('WebAuthn.enable')
+        auth = (await cdp.send('WebAuthn.addVirtualAuthenticator', {'options': {'protocol': 'ctap2', 'transport': 'internal', 'hasResidentKey': True, 'hasUserVerification': True, 'isUserVerified': True, 'automaticPresenceSimulation': True}}))['authenticatorId']
+        face = lambda ok: cdp.send('WebAuthn.setUserVerified', {'authenticatorId': auth, 'isUserVerified': ok})
+        ready4 = lambda: p4.wait_for_function('window.__gongsi && window.__gongsi.S')
+        async def type_pin(box, pin):
+            for ch in pin: await p4.locator(box).get_by_role('button', name=ch, exact=True).click()
+        async def new_pin(a, c):
+            for x in (a, c):
+                await type_pin('.sheet .pinpad', x); await p4.locator('.sheet').get_by_role('button', name='確定').click(); await p4.wait_for_timeout(350)
+        lock = lambda: p4.evaluate('() => window.__gongsi.S.settings.lock')
+        page_ = lambda: p4.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = null; G.render(); }")
+        await p4.goto(f'http://localhost:{srv.server_port}/'); await ready4(); await p4.evaluate(SEED, 7); await p4.reload(); await ready4(); await p4.wait_for_timeout(500); await page_()
+        await p4.get_by_text('App 鎖', exact=True).click(); await p4.get_by_role('button', name='開啟 App 鎖').click(); await p4.wait_for_timeout(350); await new_pin('1357', '1357'); await p4.wait_for_function('() => (window.__gongsi.S.settings.lock || {}).cred')
+        L0 = await lock(); n0 = await p4.evaluate('() => window.__gongsi.S.txns.length'); await p4.evaluate('() => window.__gongsi.flush()')
+        await face(False); await p4.reload(); await ready4(); await p4.wait_for_selector('#lock'); await p4.wait_for_timeout(600)
+        await p4.get_by_role('button', name='忘記密碼').click(); await p4.wait_for_timeout(300); await p4.screenshot(path=str(ROOT / '.shots' / 'forgot-faceid.png'))
+        go = p4.locator('#forgot').get_by_role('button', name='用 Face ID 換新密碼')
+        await go.click(); await p4.wait_for_timeout(800); check('Face ID 沒通過：還是鎖著，密碼沒變', await p4.locator('#lock').count() == 1 and await lock() == L0)
+        await face(True); await go.click(); await p4.wait_for_selector('#lock', state='detached'); await p4.wait_for_timeout(350)
+        await new_pin('2468', '2469'); check('兩次輸入不一樣：密碼沒變', await lock() == L0)
+        await p4.evaluate('() => window.__gongsi.flush()'); await face(False); await p4.reload(); await ready4(); await p4.wait_for_selector('#lock'); await p4.wait_for_timeout(600)
+        await p4.get_by_role('button', name='忘記密碼').click(); await face(True); await go.click(); await p4.wait_for_selector('#lock', state='detached'); await p4.wait_for_timeout(350); await new_pin('2468', '2468'); await p4.wait_for_timeout(300)
+        L1 = await lock(); check('換好新密碼：雜湊和鹽都換了，Face ID 留著，記錄沒少', L1['hash'] != L0['hash'] and L1['salt'] != L0['salt'] and L1['cred'] == L0['cred'] and await p4.evaluate('() => window.__gongsi.S.txns.length') == n0)
+        await p4.evaluate('() => window.__gongsi.flush()'); await face(False); await p4.reload(); await ready4(); await p4.wait_for_selector('#lock'); await p4.wait_for_timeout(600)
+        await type_pin('#lock .pinpad', '1357'); await p4.wait_for_timeout(300); check('舊密碼打不開了', await p4.locator('#lock').count() == 1)
+        for _ in range(4): await p4.locator('#lock').get_by_role('button', name='⌫').click()
+        await type_pin('#lock .pinpad', '2468'); await p4.wait_for_timeout(300); check('新密碼打得開', await p4.locator('#lock').count() == 0)
         # 9. 撤銷匯入：匯入後改過的留下來，其他刪掉
         print('── 撤銷匯入')
         c5 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block'); await c5.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())
