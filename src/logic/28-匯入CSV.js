@@ -354,23 +354,26 @@ function doImport(res) {
     S.txns.push(tx);
     n++;
   }
-  S.imports.push({ id: batch, at: Date.now(), file: IMP.name, count: n, createdAcc, createdCat });
+  S.imports.push({ id: batch, at: Date.now(), file: IMP.name, count: n, createdAcc, createdCat, ed: 1 });
   save(); requestPersist();
   IMP.done = { batch, n, accIds: [...new Set(Object.values(accIds))] };
   IMP.rows = null; IMP.name = null;
   render(); toast(`已匯入 ${n} 筆`);
 }
+/* 匯入後動過的記錄：手動或批次改過（ed），或後來才加上的照片、代墊、股票連結等（匯入時不會有這些） */
+const touched = t => !!(t.ed || t.fix || t.hold || t.ven || t.noSettle || t.remindOf || t.inv || t.inst || t.order || t.orders || (t.photos && t.photos.length));
 function undoImport(im) {
-  if (!confirm(`撤銷「${im.file || '匯入'}」？會刪除這次匯入的 ${im.count} 筆記錄（之後手動改過的也會一起刪；刪之前會先在手機留一份快照）。`)) return;
+  const mine = S.txns.filter(t => t.batch === im.id), keep = mine.filter(touched), gone = mine.length - keep.length;
+  if (!confirm(`撤銷「${im.file || '匯入'}」？會刪除這次匯入的 ${gone} 筆記錄。${keep.length ? `你改過的 ${keep.length} 筆會留下來。` : ''}${im.ed ? '' : '這次匯入比較早：更新 App 以前改過金額、類別、帳戶或備註的，認不出來，會一起刪。'}刪之前會先在手機留一份快照。`)) return;
   snapshot('撤銷匯入前');
-  S.txns.filter(t => t.batch === im.id).forEach(t => delPhotos(t.photos));
+  for (const t of keep) { t.batch = null; delete t.ed; }   // 留下來的變成一般記錄
   S.txns = S.txns.filter(t => t.batch !== im.id);
   const usedAcc = new Set([...S.txns.flatMap(t => [t.acc, t.to]), ...S.recurring.flatMap(r => [r.acc, r.to]), ...S.holdings.map(x => x.pay), ...S.annual.map(a => a.acc)]);
   const usedCat = new Set([...S.txns.map(t => t.cat), ...S.recurring.map(r => r.cat), ...S.holdings.map(x => x.cat), ...S.annual.map(a => a.cat)]);
   S.accounts = S.accounts.filter(a => !(im.createdAcc || []).includes(a.id) || usedAcc.has(a.id));
   S.categories = S.categories.filter(c => !(im.createdCat || []).includes(c.id) || usedCat.has(c.id));
   S.imports = S.imports.filter(x => x.id !== im.id);
-  save(); render({ keep: true }); toast('已撤銷');
+  save(); render({ keep: true }); toast(keep.length ? `已撤銷，你改過的 ${keep.length} 筆留著` : '已撤銷');
 }
 
 /* ============ 手機裡的自動快照 ============

@@ -161,6 +161,34 @@ async def main():
         await unlock_file('1357'); af = await p3.evaluate(SNAP); check('忘記密碼：用原本的密碼還原，記錄都回來', af['txns'] == b4['txns'] and af['settle'] == b4['settle'] and af['accounts'] == b4['accounts'])
         check('忘記密碼：照片也回來', await p3.evaluate("async () => !!(await window.__gongsi.idbGet('img:p0'))"))
         await p3.reload(); await ready(); await p3.wait_for_timeout(500); check('忘記密碼：還原後不會又被舊密碼鎖住', await p3.locator('#lock').count() == 0)
+        # 9. 撤銷匯入：匯入後改過的留下來，其他刪掉
+        print('── 撤銷匯入')
+        c5 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block'); await c5.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())
+        p5 = await c5.new_page(); p5.on('pageerror', lambda e: errs.append(str(e))); said = []
+        p5.on('dialog', lambda d: (said.append(d.message), asyncio.ensure_future(d.accept())))
+        await p5.goto(url); await p5.wait_for_function('window.__gongsi && window.__gongsi.S'); await p5.evaluate(SEED, 5); await p5.reload(); await p5.wait_for_function('window.__gongsi && window.__gongsi.S'); await p5.wait_for_timeout(500)
+        n5 = await p5.evaluate('() => window.__gongsi.S.txns.length'); csv = tmp / 'mp.csv'
+        csv.write_text('日期,類型,金額,帳戶,分類,備註\n' + ''.join(f'2026/06/{i + 1:02d},支出,{100 + i},測試錢包,測試類別,匯入{i}\n' for i in range(8)), encoding='utf-8-sig')
+        go5 = lambda s: p5.evaluate("s => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = s; G.render(); }", s)
+        async def bring():
+            await go5('import'); await p5.locator('input[type=file][accept*=csv]').set_input_files(str(csv)); await p5.get_by_role('button', name='匯入 8 筆').click(); await p5.wait_for_timeout(400); await p5.get_by_role('button', name='稍後再校正').click()
+        async def undo5():
+            said.clear(); await go5('import'); await p5.get_by_role('button', name='撤銷', exact=True).first.click(); await p5.wait_for_timeout(400)
+        left = lambda: p5.evaluate("() => window.__gongsi.S.txns.filter(t => /^匯入/.test(t.note) || t.note === '改備註').map(t => [t.note, t.batch, t.ed || 0, t.amount])")
+        await bring(); check('匯入 8 筆', await p5.evaluate('() => window.__gongsi.S.txns.length') == n5 + 8)
+        async def edit(note, new):   # 打開編輯畫面，改備註（或原樣）存回去
+            await p5.evaluate("n => { const G = window.__gongsi; G.U.tab = 'home'; G.U.page = null; G.render(); G.openEditor(G.S.txns.find(t => t.note === n)); }", note); await p5.wait_for_timeout(350)
+            if new: await p5.get_by_label('備註', exact=True).fill(new)
+            await p5.get_by_role('button', name='儲存變更').click(); await p5.wait_for_timeout(400)
+        await edit('匯入0', '改備註'); await edit('匯入1', None)
+        st = {x[0]: x[2] for x in await left()}; check('只有真的改過的才有記號', st['改備註'] == 1 and st['匯入1'] == 0, st)
+        await p5.evaluate("() => { const f = n => window.__gongsi.S.txns.find(t => t.note === n); f('匯入2').photos = ['zz']; }")
+        await undo5(); L = await left(); check('撤銷匯入：改過的 2 筆留下、其他 6 筆刪掉、原本的記錄沒少', sorted(x[0] for x in L) == ['匯入2', '改備註'] and all(x[1] is None and x[2] == 0 for x in L) and await p5.evaluate('() => window.__gongsi.S.txns.length') == n5 + 2, L)
+        check('確認視窗寫對筆數', '刪除這次匯入的 6 筆' in said[0] and '改過的 2 筆會留下來' in said[0] and '認不出來' not in said[0], said)
+        check('留下的記錄用到的帳戶、類別還在', await p5.evaluate("() => { const S = window.__gongsi.S; return S.txns.every(t => S.accounts.some(a => a.id === t.acc) && (!t.cat || S.categories.some(c => c.id === t.cat))); }"))
+        await p5.evaluate("() => { const S = window.__gongsi.S; S.txns = S.txns.filter(t => !/^匯入|改備註/.test(t.note)); }")
+        await bring(); await p5.evaluate("() => { delete window.__gongsi.S.imports.at(-1).ed; }"); await undo5()
+        check('更早以前的匯入：先講明認不出來，沒改過的照舊刪光', '認不出來' in said[0] and await p5.evaluate('() => window.__gongsi.S.txns.length') == n5, said)
         check('全程沒有程式錯誤', not errs, errs[:3]); await b.close()
     srv.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
     print(f'\n{"全部通過" if not fails else str(len(fails)) + " 項沒過：" + "、".join(fails)}'); sys.exit(1 if fails else 0)
