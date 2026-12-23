@@ -19,6 +19,7 @@ for (const f of files) {
   } catch (e) { bad.push(`${f}：JSON 壞了，${e.message.slice(0, 120)}`); }
   if (f.endsWith('.mjs') || (/^(sw|core|views|forms|main)\.js$/.test(f) && !split)) { const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' }); if (r.status) bad.push(`${f}：${r.stderr.trim().split('\n').slice(0, 4).join(' ').slice(0, 200)}`); }
   if (f.endsWith('.py')) py.push(f);
+  if (f === 'FEEDBACK.md') for (const l of t.split('\n')) if (/^\|/.test(l) && /\|\s*待決定[^|]*\|/.test(l) && !/選項：[^｜|]+｜/.test(l)) bad.push(`FEEDBACK.md：「待決定」的這一列沒有選項，總部的大地圖變不成按鈕。處理欄最後加上「問：…？選項：甲（建議）｜乙」：${l.slice(0, 60)}…`);
 }
 const PY = ['python3', 'py', 'python'].find(c => spawnSync(c, ['--version'], { stdio: 'ignore' }).status === 0);
 if (py.length && PY) {
