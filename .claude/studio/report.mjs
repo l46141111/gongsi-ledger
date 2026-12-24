@@ -166,20 +166,14 @@ export function projectReport(p, dir, { owner, departments, merged = false }) {
   return { project: r, need: needWei };
 }
 
-/* 總部自己：PROJECTS.md 的點子池、「現在在等什麼」的編號清單，還有 incubator/ 裡（還沒開 repo 的專案）待決定的題目 */
-export function hubReport(hub, dir, DEPTS = []) {
+/* 總部自己：PROJECTS.md 的點子池，和「現在在等什麼」的編號清單 */
+export function hubReport(hub, dir) {
   const f = path.join(dir, 'PROJECTS.md'), md = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '', need = [], ask = asker(hub, need); let ideas = [];
   for (const t of tables(md)) if (/點子/.test(t.section)) ideas = t.rows.filter(r => r.some(c => c)).map(r => ({ date: r[0], idea: r[1], note: r[2] || '' }));
   for (const l of ((md.match(/## 現在在等什麼\s*\n([\s\S]*?)\n## /) || [])[1] || '').split(/\r?\n/)) {
     const m = l.match(/^\d+\.\s+\*\*(.+?)\*\*[：:]?\s*(.*)$/); if (!m) continue;
     const q = quiz({ text: m[1], how: m[2] }), link = (m[2].match(/https:\/\/[\w./-]+/) || [])[0] || '';
     ask('要你動手', m[1], { ctx: q.ctx.replace(m[1], '').replace(/（?https:\/\/[\w./-]+）?/g, '').trim(), link, options: q.options.map(o => ({ ...o, done: /^(做好|修好)了$/.test(o.t), more: /卡住/.test(o.t) })) });
-  }
-  const inc = path.join(dir, 'incubator');
-  for (const d of fs.existsSync(inc) ? fs.readdirSync(inc).sort() : []) {
-    const file = path.join(inc, d, 'FEEDBACK.md'); if (!fs.existsSync(file)) continue;
-    const text = fs.readFileSync(file, 'utf8'), name = (text.match(/^#\s*FEEDBACK[：:]\s*(.+)$/m) || [])[1]?.trim() || d;
-    for (const i of readFeedback(text, DEPTS).items.filter(i => i.status === '待決定')) { const q = quiz(i); ask('待決定', `${name}：${q.text}`, { dept: i.dept, ctx: q.ctx, options: q.options }); }   // 交給 Claude Code 時只會帶題目，所以題目前面要寫是哪個專案
   }
   return { ideas, need };
 }
@@ -201,7 +195,7 @@ function main(HERE, dir, mode) {
   if (mode === '--stop' && last.quick === quick()) return;                              // 什麼都沒動：不連網，馬上結束
   if (mode === '--stop' || mode === '--now') { try { execFileSync('git', ['-C', dir, 'fetch', '-q', 'origin', cfg.base], { stdio: 'ignore', timeout: 15000 }); } catch { /* 沒網路就用手上的 */ } }
   const at = new Date().toISOString();
-  const doc = me.type === 'hub' ? { id: me.id, name: me.name, at, ...hubReport(me, dir, cfg.departments) } : (({ project, need }) => ({ id: me.id, name: me.name, at, project: slim(project), need }))(projectReport({ ...me, base: cfg.base, publish: cfg.publish }, dir, { owner: cfg.owner, departments: cfg.departments, merged: true }));
+  const doc = me.type === 'hub' ? { id: me.id, name: me.name, at, ...hubReport(me, dir) } : (({ project, need }) => ({ id: me.id, name: me.name, at, project: slim(project), need }))(projectReport({ ...me, base: cfg.base, publish: cfg.publish }, dir, { owner: cfg.owner, departments: cfg.departments, merged: true }));
   const { at: _, ...same } = doc; if (same.project) same.project = { ...same.project, daysSince: 0, commits14: 0 };
   const now = createHash('sha1').update(JSON.stringify(same)).digest('hex');
   if (mode === '--print') { console.log(JSON.stringify(doc, null, 1)); return; }
