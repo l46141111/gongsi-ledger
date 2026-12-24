@@ -74,7 +74,7 @@ function readFeedback(md, G, own) {
   return res;
 }
 
-function git(dir, ...a) { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } }
+function git(dir, ...a) { try { return execFileSync('git', ['-C', dir, '-c', 'core.quotepath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } }
 
 function biggestFile(dir) {
   let best = { file: '', bytes: 0 };
