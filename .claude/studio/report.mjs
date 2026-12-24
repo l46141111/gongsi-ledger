@@ -136,7 +136,7 @@ export function projectReport(p, dir, { owner, departments, merged = false }) {
     r.pending = files.length;
   }
   const gh = q => { try { return JSON.parse(execFileSync('gh', ['api', q], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 })); } catch { return []; } };
-  for (const i of gh(`repos/${owner}/${p.id}/issues?state=open&per_page=20`)) if (!i.pull_request && i.user?.type === 'Bot') r.flags.push({ level: 'danger', text: `${i.title}（issue #${i.number}）` });
+  if (gh(`repos/${owner}/${p.id}/actions/workflows/studio.yml/runs?branch=${p.base || 'main'}&status=completed&per_page=1`).workflow_runs?.[0]?.conclusion === 'failure') r.flags.push({ level: 'danger', text: `${p.base || 'main'} 檢查沒過` });
   // 結構
   r.split = fs.existsSync(path.join(dir, 'src', 'parts.json'));
   r.big = biggestFile(dir);
