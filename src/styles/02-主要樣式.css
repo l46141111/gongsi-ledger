@@ -79,6 +79,7 @@ body.home #view{background:linear-gradient(var(--band-2),var(--band-2)) 0 0/100%
 .period{display:flex;align-items:center;gap:4px;margin-top:6px}
 .period .label{flex:1;text-align:center;font-weight:650;font-size:16px;line-height:1.25}
 .period .label .num{font-size:19px;font-weight:700;margin:0 1px}
+@media(max-width:379px){.period .label{font-size:14px;white-space:nowrap}.period .label .num{font-size:17px}}
 .seg{display:inline-flex;background:var(--surface-3);border-radius:999px;padding:3px;gap:2px}
 .seg button{padding:5px 13px;border-radius:999px;font-size:14px;color:var(--ink-2);white-space:nowrap;transition:background .15s,color .15s}
 .seg button.on{background:var(--surface);color:var(--ink);font-weight:650;box-shadow:0 1px 3px rgba(20,30,50,.12)}
@@ -142,6 +143,21 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 /* ---------- accounts ---------- */
 .acc-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair);width:100%;text-align:left}
 .acc-row:first-of-type{border-top:0}
+.steps{margin:10px 0 4px;padding-left:20px;font-size:14px;line-height:1.7;color:var(--ink-2)}
+.steps .link{display:inline}
+.rem-card{padding-top:10px;padding-bottom:4px}
+.rem-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hair)}
+.rem-card>.small+.rem-row{border-top:0}
+.rem-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:9px 0;min-height:56px;text-align:left}
+.rem-main .grow>span{display:block}
+.rem-ic{flex:none;width:22px;text-align:center}
+.rem-t{font-weight:600}
+.rem-amt{flex:none;font-family:var(--num);font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.rem-done,.li-act{flex:none;min-width:64px;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--hair);background:var(--surface);color:var(--ink);font-size:14px;font-weight:700}
+.rem-done:active,.li-act:active{background:var(--ink);color:var(--accent-ink)}
+.banner.bk{gap:8px}
+.banner.bk .btn{min-height:44px}
+.li-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left}
 .acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash)}

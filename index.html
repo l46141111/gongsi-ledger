@@ -97,6 +97,7 @@ body.home #view{background:linear-gradient(var(--band-2),var(--band-2)) 0 0/100%
 .period{display:flex;align-items:center;gap:4px;margin-top:6px}
 .period .label{flex:1;text-align:center;font-weight:650;font-size:16px;line-height:1.25}
 .period .label .num{font-size:19px;font-weight:700;margin:0 1px}
+@media(max-width:379px){.period .label{font-size:14px;white-space:nowrap}.period .label .num{font-size:17px}}
 .seg{display:inline-flex;background:var(--surface-3);border-radius:999px;padding:3px;gap:2px}
 .seg button{padding:5px 13px;border-radius:999px;font-size:14px;color:var(--ink-2);white-space:nowrap;transition:background .15s,color .15s}
 .seg button.on{background:var(--surface);color:var(--ink);font-weight:650;box-shadow:0 1px 3px rgba(20,30,50,.12)}
@@ -160,6 +161,21 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 /* ---------- accounts ---------- */
 .acc-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--hair);width:100%;text-align:left}
 .acc-row:first-of-type{border-top:0}
+.steps{margin:10px 0 4px;padding-left:20px;font-size:14px;line-height:1.7;color:var(--ink-2)}
+.steps .link{display:inline}
+.rem-card{padding-top:10px;padding-bottom:4px}
+.rem-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hair)}
+.rem-card>.small+.rem-row{border-top:0}
+.rem-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:9px 0;min-height:56px;text-align:left}
+.rem-main .grow>span{display:block}
+.rem-ic{flex:none;width:22px;text-align:center}
+.rem-t{font-weight:600}
+.rem-amt{flex:none;font-family:var(--num);font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.rem-done,.li-act{flex:none;min-width:64px;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--hair);background:var(--surface);color:var(--ink);font-size:14px;font-weight:700}
+.rem-done:active,.li-act:active{background:var(--ink);color:var(--accent-ink)}
+.banner.bk{gap:8px}
+.banner.bk .btn{min-height:44px}
+.li-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left}
 .acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash)}
@@ -450,11 +466,11 @@ tr.cur td:first-child{font-weight:700}
 .shake{animation:shake .3s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 
-#toast{position:fixed;left:50%;bottom:calc(140px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-size:14px;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(140px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-size:14px;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:92vw;text-align:center}
 #toast.show{opacity:1}
 #upd{position:fixed;left:50%;top:calc(var(--safe-t) + 8px);transform:translateX(-50%);z-index:70;background:var(--biz);color:#fff;border-radius:999px;padding:10px 18px;font-size:14px;font-weight:700;box-shadow:0 8px 20px -8px rgba(10,20,50,.5);white-space:nowrap}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px;padding:8px 8px 8px 18px}
-#toast .toast-act{background:rgba(127,127,127,.25);color:inherit;border-radius:999px;padding:6px 14px;font-weight:700}
+#toast .toast-act{background:rgba(127,127,127,.25);color:inherit;border-radius:999px;padding:6px 14px;font-weight:700;white-space:nowrap;flex:none;min-height:36px}
 .empty{text-align:center;color:var(--ink-2);padding:28px 10px;font-size:14px}
 .hero-empty{text-align:left}
 .hero-empty h2{font-size:18px}
@@ -476,7 +492,7 @@ tr.cur td:first-child{font-weight:700}
 /* ============ helpers ============ */
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
-const APP_VERSION = '2.13.0';   // 跟 sw.js 的 VERSION 一起改
+const APP_VERSION = '2.14.0';   // 跟 sw.js 的 VERSION 一起改
 /* 自己畫的類別圖示（賣貨管道）；沒有的類別照舊用 emoji */
 const CG_F = 'var(--cg-fill, rgba(37,125,224,.16))';
 const CAT_ICONS = {
@@ -739,7 +755,7 @@ function viewPhoto(id) {
   document.body.append(box);
 }
 let saveT = null, chain = Promise.resolve(), readOnly = false, mirrorWarned = false;
-function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); if (CLOUD.ready) cloudSchedule(); }
+function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); }
 /* 每次存檔都先同步寫一份到 localStorage（App 被滑掉也來得及），再寫 IndexedDB；打開時用比較新的那份 */
 function flush() {
   clearTimeout(saveT); saveT = null;
@@ -749,7 +765,7 @@ function flush() {
   let mirrored = false;
   try { localStorage.setItem('gongsi-state', snap); mirrored = true; } catch (_) { try { localStorage.removeItem('gongsi-state'); } catch (__) {} }
   if (mirrored) mirrorWarned = false;
-  else if (!mirrorWarned) { mirrorWarned = true; toast('資料太大，手機只存得下一份（記帳照常）。請到「設定 → 備份」匯出備份檔'); }
+  else if (!mirrorWarned) { mirrorWarned = true; toast('資料太大，手機只存得下一份（記帳照常）。請到「更多 → 備份與還原」匯出備份檔'); }
   chain = chain.then(() => idbSet('state', snap)).catch(e => {
     console.error(e); if (!mirrored) toast('儲存失敗：' + (e && e.message || e) + '，請先匯出備份');
   });
@@ -757,7 +773,6 @@ function flush() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && saveT) flush();
-  if (document.visibilityState === 'hidden' && CLOUD.ready && cloudOn() && (S.savedAt || 0) > (CLOUD.cfg.lastSaved || 0)) cloudUpload();   // 切到背景：馬上上傳
   if (document.visibilityState === 'visible' && S) { reindex(); if (runRecurring() + runAnnual()) render({ keep: true }); autoQuotes(5); checkUpdate(); }
 });
 /* 有新版本時在畫面上方出現「更新」按鈕（不用把 App 整個關掉） */
@@ -895,7 +910,7 @@ function nextDate(date, freq, day) {
 function remindMatch(r) {
   const lo = addDays(r.next, -7), hi = addDays(r.next, 7), key = (r.note || '').toLowerCase().replace(/\s|月費|費/g, '');
   const only = S.recurring.filter(x => x.cat === r.cat && x.remind).length === 1;
-  return S.txns.find(t => t.id !== r.lastMatch && t.type === r.type && t.cat === r.cat && t.date >= lo && t.date <= hi && (t.remindOf === r.id ||
+  return S.txns.find(t => t.id !== r.lastMatch && !(r.doneAt && t.date <= r.doneAt) && t.type === r.type && t.cat === r.cat && t.date >= lo && t.date <= hi && (t.remindOf === r.id ||
     (Math.abs(t.amount - r.amount) <= Math.max(10, r.amount * 0.15) && (!key || r.type === 'income' || (t.note || '').toLowerCase().replace(/\s/g, '').includes(key) || (!t.note && only))))) || null;
 }
 function advanceReminders() {
@@ -926,6 +941,7 @@ function runRecurring() {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
       if (r.ven) t.ven = r.ven;
+      if (r.noSettle && t.type === 'transfer') t.noSettle = true;
       if (r.line && t.type !== 'transfer') t.line = r.line;
       if (r.inst) { const k = r.inst.k || 1; t.inst = { id: r.inst.id, k, n: r.inst.n, total: r.inst.total }; t.note = instNote(r.note, k, r.inst.n); r.inst.k = k + 1; }
       if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount);
@@ -1332,13 +1348,40 @@ function lastSettleTransfer() {   // 最近一筆「個人帳戶 → 公司帳�
   return S.txns.filter(t => t.type === 'transfer' && !t.noSettle && !sepOf(t) && ownerOf(t.acc) === 'per' && ownerOf(t.to) === 'biz' && t.date <= todayStr())
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0))[0] || null;
 }
-function recordSettle(r) {
+function settleEnds(r) {   // 這次結算的轉帳：從哪個帳戶到哪個帳戶
   const bizAcc = liveAccounts().find(a => a.owner === 'biz');
-  if (!bizAcc) { U.page = 'accounts'; render(); return; }
-  const top = [...r.perAcc.entries()].sort((a, b) => b[1] - a[1])[0];
-  const perAcc = top ? top[0] : (liveAccounts().find(a => a.owner !== 'biz') || {}).id;
-  if (r.due >= 0) openEditor(null, { type: 'transfer', acc: perAcc, to: bizAcc.id, amount: r.due, note: '轉入公司帳' });
-  else openEditor(null, { type: 'transfer', acc: bizAcc.id, to: perAcc, amount: -r.due, note: '公司帳還代墊' });
+  if (!bizAcc) return null;
+  const top = [...r.perAcc.entries()].filter(([id]) => accMap.has(id) && !accMap.get(id).archived).sort((a, b) => b[1] - a[1])[0];
+  const per = top ? accMap.get(top[0]) : liveAccounts().find(a => a.owner !== 'biz' && LIQUID.includes(a.type)) || liveAccounts().find(a => a.owner !== 'biz' && a.type !== 'venture');
+  if (!per) return null;
+  return r.due >= 0 ? { acc: per.id, to: bizAcc.id, note: '轉入公司帳' } : { acc: bizAcc.id, to: per.id, note: '公司帳還代墊' };
+}
+function recordSettle(r) {
+  const e = settleEnds(r);
+  if (!e) { U.page = 'accounts'; render(); return; }
+  openEditor(null, Object.assign({ type: 'transfer', amount: Math.abs(r.due) }, e));
+}
+function settleToZero() {   // 到現在為止都算結清；按錯可以復原
+  const prev = S.settings.settleZero;
+  S.settings.settleZero = { date: todayStr(), created: Date.now() }; save(); closeSheet(); render({ keep: true });
+  toastAction('公司帳已結清', '復原', () => { S.settings.settleZero = prev; save(); render({ keep: true }); toast('已復原'); }, 10000);
+}
+/* 「已經轉好了」：錢已經在銀行轉過，App 這邊補記一筆，或只把提醒清掉 */
+function settleDone() {
+  const r = settlement(), e = settleEnds(r), amt = Math.abs(r.due);
+  if (amt < 0.005) return render({ keep: true });
+  const zeroBtn = [h('button', { class: 'btn block', onclick: settleToZero, text: e ? '記過了，直接結清' : '直接結清' }), h('p', { class: 'note small', style: { margin: '6px 4px 14px' }, text: '不會多記一筆，只是從現在起重新算。' })];
+  if (!e) return openSheet('已經轉好了', h('div', {}, zeroBtn));   // 沒有可以記轉帳的個人帳戶
+  openSheet('已經轉好了', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: `${accName(e.acc)} → ${accName(e.to)}，${money(amt)}。這筆轉帳記在 App 裡了嗎？` }),
+    h('button', { class: 'btn primary block', onclick: () => {
+      const t = { id: uid(), type: 'transfer', amount: amt, acc: e.acc, to: e.to, cat: null, note: e.note, date: todayStr(), created: Date.now(), batch: null, rec: null };
+      S.txns.push(t); save(); closeSheet(); render({ keep: true });
+      toastAction('已補記轉帳，公司帳結清了', '復原', () => { S.txns = S.txns.filter(x => x.id !== t.id); save(); render({ keep: true }); toast('已復原'); }, 10000);
+    }, text: '還沒記，幫我補記一筆' }),
+    h('p', { class: 'note small', style: { margin: '6px 4px 14px' }, text: '兩個帳戶的餘額會一起更新，日期記今天。' }),
+    zeroBtn,
+    h('button', { class: 'btn block', onclick: () => { closeSheet(); recordSettle(r); }, text: '金額或帳戶不一樣，自己填' })));
 }
 function flowMark(from, to) {
   return h('span', { class: 'flow', 'aria-hidden': 'true' }, h('i', { style: { background: `var(--${from})` } }), icon('arrow', '0 0 16 12'), h('i', { style: { background: `var(--${to})` } }));
@@ -1350,8 +1393,8 @@ function settleBridge() {
     h('span', { class: 'what' }, '還要轉多少進公司帳', h('span', { class: 'small', style: { display: 'block' }, text: '先指定哪個帳戶是公司的' })), act('設定', false, openSettlement));
   const r = settlement();
   if (Math.abs(r.due) < 0.005) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per', 'biz'), h('span', { class: 'what' }, '公司帳和個人帳已經對清', h('b', { text: money(0) })), act('明細', false, openSettlement));
-  if (r.due > 0) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per', 'biz'), h('span', { class: 'what' }, '還要轉入公司帳', h('b', { text: money(r.due) })), act('記一筆轉帳', true, () => recordSettle(r)));
-  return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('biz', 'per'), h('span', { class: 'what' }, '公司帳要還你', h('b', { text: money(-r.due) })), act('記一筆轉帳', false, () => recordSettle(r)));
+  if (r.due > 0) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per', 'biz'), h('span', { class: 'what' }, '還要轉入公司帳', h('b', { text: money(r.due) })), act('已經轉好了', true, settleDone));
+  return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('biz', 'per'), h('span', { class: 'what' }, '公司帳要還你', h('b', { text: money(-r.due) })), act('已經轉好了', false, settleDone));
 }
 function openSettlement() {
   const bizAccs = liveAccounts().filter(a => a.owner === 'biz');
@@ -1384,10 +1427,7 @@ function openSettlement() {
     h('div', { class: 'acc-row' }, h('span', { class: 'grow muted small', text: `公司帳戶：${bizAccs.map(a => a.name).join('、')}。公司帳戶裡的個人收支（定期定額、房租這類）不算。` })),
     zt ? h('p', { class: 'note small', style: { margin: '8px 0 0' }, text: `依 ${zd} ${accName(zt.acc)} → ${accName(zt.to)} ${money(zt.amount)} 這筆結算歸零，這天之後的才算。` }) : null,
     h('label', { class: 'field', style: { marginTop: '8px' } }, h('span', { text: `上次結算到哪天（這天之後的才算）${zd ? '' : '：還沒設定'}` }), from),
-    h('button', { class: 'btn block', style: { marginTop: '4px' }, onclick: () => {
-      if (!confirm('把公私往來歸零？到目前為止記的都算已經結清，之後的才開始算。')) return;
-      S.settings.settleZero = { date: todayStr(), created: Date.now() }; save(); closeSheet(); render({ keep: true }); openSettlement(); toast('已歸零');
-    }, text: '現在歸零（已經結清了）' }),
+    h('button', { class: 'btn block', style: { margin: '4px 0 8px' }, onclick: settleToZero, text: '已經轉好了，直接結清' }),
     Math.abs(r.due) > 0.005 ? h('button', { class: 'btn primary block', onclick: () => { closeSheet(); recordSettle(r); }, text: r.due > 0 ? '記一筆轉入公司帳' : '記一筆公司還我' }) : null));
 }
 /* in-app reminders: credit-card due dates and upcoming recurring items */
@@ -1396,41 +1436,99 @@ function nextDue(day) {
   const thisM = clampDate(y, m, day);
   return thisM >= todayStr() ? thisM : clampDate(y, m + 1, day);
 }
-function remindersCard() {
+/* 按掉的提醒記在 settings.remDone（鑰匙含哪一期），下一期的鑰匙不同，所以會再出現 */
+const remHidden = k => !!(S.settings.remDone || {})[k];
+function remSet(k, on) {
+  const m = {}, old = addDays(todayStr(), -400);
+  for (const [x, d] of Object.entries(S.settings.remDone || {})) if (x !== k && d > old) m[x] = d;
+  if (on) m[k] = todayStr();
+  S.settings.remDone = m;
+}
+function remDo(msg, act, undo) {
+  act(); save(); render({ keep: true });
+  toastAction(msg, '復原', () => { undo(); reindex(); save(); render({ keep: true }); toast('已復原'); }, 10000);
+}
+const remHide = (k, msg) => remDo(msg, () => remSet(k, true), () => remSet(k, false));
+/* 這期卡費還差多少：帳戶欠的錢，扣掉結帳日之後才刷的（那些下一期才要繳） */
+function cardBill(a, due, bal) {
+  const owe = -(bal.get(a.id) || 0);
+  if (!a.closeDay || owe <= 0) return r2(owe);
+  const [y, m] = due.split('-').map(Number);
+  const close = a.closeDay < a.payDay ? clampDate(y, m, a.closeDay) : clampDate(y, m - 1, a.closeDay);
+  let later = 0;
+  for (const t of S.txns) if (t.acc === a.id && t.date > close && t.type !== 'income' && t.amount > 0) later += t.amount;
+  return r2(owe - later);
+}
+/* 卡費「已繳」：選從哪個帳戶繳的就補記一筆轉帳，或只關掉提醒 */
+function cardPaid(a, bill, key) {
+  const from = liveAccounts().filter(x => LIQUID.includes(x.type) && x.id !== a.id);
+  const last = S.txns.filter(t => t.type === 'transfer' && t.to === a.id).sort((x, y) => y.date.localeCompare(x.date))[0];
+  if (last) from.sort((x, y) => (y.id === last.acc) - (x.id === last.acc));
+  openSheet('卡費已繳', h('div', {},
+    from.length ? h('div', {},
+      h('p', { class: 'note', style: { marginTop: 0 }, text: `${money(bill)} 從哪個帳戶繳的？點一下就幫你記好。` }),
+      h('div', { class: 'list' }, from.map(x => h('button', { class: 'li', type: 'button', onclick: () => {
+        const t = { id: uid(), type: 'transfer', amount: bill, acc: x.id, to: a.id, cat: null, note: '繳卡費', date: todayStr(), created: Date.now(), batch: null, rec: null };
+        closeSheet(); remDo(`已記從${x.name}繳卡費`, () => { S.txns.push(t); remSet(key, true); }, () => { S.txns = S.txns.filter(y => y.id !== t.id); remSet(key, false); });
+      } }, h('span', { text: ACC_EMOJI[x.type] }), h('span', { class: 'grow', text: x.name }), h('span', { class: 'chev', text: '›' }))))) : null,
+    h('button', { class: 'btn block', style: { marginTop: '14px' }, onclick: () => { closeSheet(); remHide(key, `${a.name}這期不再提醒`); }, text: '不用記，只關掉提醒' }),
+    h('p', { class: 'note small', style: { margin: '6px 4px 0' }, text: '只關掉提醒的話，App 裡還是欠這筆卡費，下一期會一起算進去。' })));
+}
+function reminders() {
   const items = []; const td = todayStr(); const within = S.settings.remindDays || 5; const lim = addDays(td, within);
   const bal = balances();
+  const add = o => { if (!o.key || !remHidden(o.key)) items.push(o); };
   for (const a of liveAccounts()) {
     if (a.type !== 'credit' || !a.payDay) continue;
-    const due = nextDue(a.payDay); const owe = -(bal.get(a.id) || 0);
-    if (due <= lim && owe > 0) items.push([`💳 ${a.name} ${+due.slice(5, 7)}/${+due.slice(8)} 繳款`, `未繳 ${money(owe)}`, () => openEditor(null, { type: 'transfer', to: a.id })]);
+    const due = nextDue(a.payDay); if (due > lim) continue;
+    const bill = cardBill(a, due, bal), key = `card|${a.id}|${due}`;
+    if (bill > 0) add({ key, icon: '💳', title: `${a.name}卡費`.replace('信用卡卡費', '信用卡費'), sub: `${md(due)} 前要繳`, amt: bill, tap: () => openEditor(null, { type: 'transfer', to: a.id, amount: bill, note: '繳卡費' }), label: '已繳', done: () => cardPaid(a, bill, key) });
   }
   for (const r of S.recurring) {
     if (!r.active || !r.next || r.next > addDays(td, r.remind ? 5 : 3)) continue;
-    const c = catMap.get(r.cat), dd = daysUntil(r.next);
+    const c = catMap.get(r.cat), dd = daysUntil(r.next), name = r.note || (r.type === 'transfer' ? '轉帳' : c ? c.name : '固定收支');
     if (r.remind) {
       const when = dd === 0 ? '今天' : dd > 0 ? `${dd} 天後` : `過了 ${-dd} 天`;
-      items.push([`🔔 ${r.note || (c ? c.name : '')} ${+r.next.slice(5, 7)}/${+r.next.slice(8)}（${when}），記得${r.type === 'income' ? '確認入帳' : '付'}`, money(r.amount),
-        () => openEditor(null, { type: r.type, scope: c ? c.scope : 'per', acc: r.acc, cat: r.cat, note: r.note, amount: r.amount, date: r.next <= td ? r.next : td, remindOf: r.id })]);
+      add({ icon: '🔔', title: name, sub: `${md(r.next)}（${when}）`, amt: r.amount, label: r.type === 'income' ? '已入帳' : '已付',
+        tap: () => openEditor(null, { type: r.type, scope: c ? c.scope : 'per', acc: r.acc, to: r.to, cat: r.cat, note: r.note, amount: r.amount, line: r.line, ven: r.ven, noSettle: r.noSettle, date: r.next <= td ? r.next : td, remindOf: r.id }),
+        done: () => { const was = { next: r.next, active: r.active, doneAt: r.doneAt }, nx = nextDate(r.next, r.freq, r.day), end = !nx || (r.end && nx > r.end);
+          remDo(end ? `${name}已經是最後一期` : `好，下次 ${md(nx)} 再提醒`, () => { r.doneAt = r.next > td ? r.next : td; if (nx) r.next = nx; if (end) r.active = false; }, () => { const x = S.recurring.find(x => x.id === r.id); if (!x) return; Object.assign(x, was); if (was.doneAt == null) delete x.doneAt; }); } });
       continue;
     }
-    items.push([`🔁 ${r.next.slice(5).replace('-', '/')} ${r.type === 'transfer' ? '轉帳' : (c ? c.name : '')}${r.note ? '・' + r.note : ''}`, money(r.amount), () => { U.page = 'recurring'; render(); }]);
+    const key = `rec|${r.id}|${r.next}`;
+    add({ key, icon: '🔁', title: name, sub: `${md(r.next)} 會自動記帳`, amt: r.amount, tap: () => { U.page = 'recurring'; render(); }, label: '知道了', done: () => remHide(key, '這次不再提醒，到時照樣自動記帳') });
   }
   { const act = S.orders.map(o => [o, orderState(o)]);
-    const todo = act.filter(([, st]) => st === 'todo').length, iss = act.filter(([o, st]) => o.issue && !['done', 'cancel'].includes(st)).length;
-    if (todo || iss) items.push([`📦 ${todo ? `待出貨 ${todo} 張` : ''}${todo && iss ? '，' : ''}${iss ? `有問題 ${iss} 張` : ''}`, '', () => { U.page = 'orders'; render(); }]);
+    const todo = act.filter(([o, st]) => st === 'todo' && !o.issue).map(([o]) => o), iss = act.filter(([o, st]) => o.issue && !['done', 'cancel'].includes(st)).map(([o]) => o);
+    const goOrders = () => { U.page = 'orders'; U.ordTab = 'open'; render(); };
+    if (todo.length) add({ icon: '📦', title: `待出貨 ${todo.length} 張`, sub: todo.map(orderTitle).join('、'), tap: goOrders, label: '都寄了', done: () => ordersTo(todo, 'sent', `${todo.length} 張改成已出貨`) });
+    if (iss.length) { const key = 'issue|' + iss.map(o => o.id + ':' + o.issue).sort().join(','); add({ key, icon: '⚠️', title: `有問題的訂單 ${iss.length} 張`, sub: iss.map(orderTitle).join('、'), tap: goOrders, label: '知道了', done: () => remHide(key, '先收起來，訂單頁還看得到') }); }
     const due = new Map();
-    for (const [o, st] of act) { if (st !== 'got') continue; const pd = orderPayDate(o); if (pd && pd <= addDays(td, 1)) { const e = due.get(pd) || { n: 0, amt: 0 }; e.n++; e.amt += orderNet(o); due.set(pd, e); } }
-    for (const [pd, e] of [...due].sort()) items.push([`🏪 賣貨便 ${+pd.slice(5, 7)}/${+pd.slice(8)} ${pd < td ? '該撥款了' : '預計撥款'}（${e.n} 張），進帳了就點這裡`, money(e.amt), () => openPayout(catIdByName('賣貨便'))]);
+    for (const [o, st] of act) { if (st !== 'got') continue; const pd = orderPayDate(o); if (pd && pd <= addDays(td, 1)) { const e = due.get(pd) || { ids: [], amt: 0, cat: o.cat }; e.ids.push(o.id); e.amt += orderNet(o); due.set(pd, e); } }
+    for (const [pd, e] of [...due].sort()) { const go = () => openPayout(e.cat, e.ids); add({ icon: '🏪', title: `賣貨便撥款 ${e.ids.length} 張`, sub: `${md(pd)} ${pd < td ? '就該撥款了' : '預計撥款'}`, amt: e.amt, tap: go, label: '已入帳', done: go }); }
   }
   for (const a of S.annual) {
     if (!a.active) continue;
-    const nx = annualNext(a); const dd = daysUntil(nx);
-    if (dd <= 30) items.push([`🗓️ ${a.name} ${+nx.slice(5, 7)}/${+nx.slice(8)}${dd === 0 ? ' 今天' : `（${dd} 天後）`}${a.auto ? '' : '，記得付'}`, money(a.amount), () => { U.page = 'annual'; render(); }]);
+    const nx = annualNext(a), dd = daysUntil(nx), key = `ann|${a.id}|${nx}`;
+    if (dd > 30) continue;
+    const sub = `${md(nx)}（${dd === 0 ? '今天' : `${dd} 天後`}）${a.auto ? '會自動記帳' : ''}`;
+    add({ key, icon: '🗓️', title: a.name, sub, amt: a.amount, tap: () => { U.page = 'annual'; render(); }, label: a.auto ? '知道了' : '已付',
+      done: a.auto ? () => remHide(key, '這次不再提醒，到時照樣自動記帳')
+        : () => { const was = a.lastYear; remDo(`${a.name}今年已付`, () => { a.lastYear = +nx.slice(0, 4); }, () => { const x = S.annual.find(x => x.id === a.id); if (x) x.lastYear = was; }); } });
   }
+  return items;
+}
+function remindersCard() {
+  const items = reminders();
   if (!items.length) return null;
-  return h('section', { class: 'card', style: { paddingTop: '10px', paddingBottom: '6px' } },
+  return h('section', { class: 'card rem-card' },
     h('div', { class: 'small muted', text: '提醒' }),
-    items.map(([a, b, fn]) => h('button', { class: 'acc-row', onclick: fn }, h('span', { class: 'grow ellip', text: a }), h('span', { class: 'tnum', style: { fontWeight: 600 }, text: b }))));
+    items.map(o => h('div', { class: 'rem-row' },
+      h('button', { class: 'rem-main', type: 'button', onclick: o.tap },
+        h('span', { class: 'rem-ic', 'aria-hidden': 'true', text: o.icon }),
+        h('span', { class: 'grow' }, h('span', { class: 'rem-t ellip', text: o.title }), h('span', { class: 'small muted ellip', text: o.sub })),
+        o.amt ? h('span', { class: 'rem-amt', text: money(o.amt) }) : null),
+      h('button', { class: 'rem-done', type: 'button', 'aria-label': `${o.title}：${o.label}`, onclick: o.done, text: o.label }))));
 }
 function goalsCard() {
   if (!S.goals.length) return null;
@@ -1467,10 +1565,11 @@ function backupBanner() {
   const last = S.settings.lastBackup;
   const days = last ? Math.floor((Date.now() - last) / 864e5) : null;
   if (days != null && days < 14) return null;
-  return h('div', { class: 'banner' },
-    h('span', { text: '💾' }),
-    h('span', { class: 'grow', text: days == null ? '還沒有備份過。資料只在這支手機裡，換手機或清除 Safari 資料就會不見。' : `上次備份是 ${days} 天前。` }),
-    h('button', { class: 'btn sm primary', onclick: exportBackup, text: '備份' }));
+  if ((S.settings.bkSnooze || 0) > Date.now()) return null;
+  return h('div', { class: 'banner bk' },
+    h('div', { class: 'grow' }, h('b', { text: days == null ? '還沒有備份過' : `${days} 天沒備份了` }), h('div', { class: 'small muted', text: '帳只存在這支手機。按「備份」存一份到「檔案」或 iCloud。' })),
+    h('button', { class: 'btn sm primary', onclick: exportBackup, text: '備份' }),
+    h('button', { class: 'btn sm', onclick: () => remDo('三天後再提醒', () => { S.settings.bkSnooze = Date.now() + 3 * 864e5; }, () => { S.settings.bkSnooze = 0; }), text: '改天' }));
 }
 function ytdSummary(p) { return summarize(inRange([yearRange(p.y)[0], monthRange(p.y, p.m)[1]])); }
 function customBudgetBars(scope, list, p) {
@@ -1911,9 +2010,9 @@ function openEditor(t0, preset = {}) {
   const st = src ? { type: src.type, acc: src.acc, to: src.to, cat: src.cat, note: src.note || '', date: t0 ? t0.date : todayStr() }
     : { type: preset.type || 'expense', acc: preset.acc || null, to: preset.to || null, cat: preset.cat || null, note: preset.note || '', date: preset.date || U.f.day || todayStr() };
   st.scope = src && src.type !== 'transfer' ? scopeOf(src) : (preset.scope || (U.tab === 'home' && U.f.scope === 'biz' ? 'biz' : 'per'));
-  st.rep = 'none'; st.inst = 0;
+  st.rep = preset.fixed ? 'monthly' : 'none'; st.inst = 0; st.remind = false;   // fixed：從「固定收支」頁新增
   st.ven = src ? (src.ven || null) : (preset.ven || null);
-  st.noSettle = !!(src && src.noSettle);
+  st.noSettle = !!(src ? src.noSettle : preset.noSettle);
   st.remindOf = t0 ? (t0.remindOf || null) : (preset.remindOf || null);
   st.inv = t0 ? (t0.inv || null) : (preset.inv || null);
   st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
@@ -2026,7 +2125,7 @@ function openEditor(t0, preset = {}) {
     amountVal.textContent = '$' + v.toLocaleString('zh-TW', { maximumFractionDigits: 2 });
     amountExpr.textContent = /[+\-×÷]/.test(expr) ? expr : '';
     amountVal.style.color = st.type === 'income' ? 'var(--gain)' : st.type === 'expense' ? 'var(--loss)' : '';
-    saveKey.className = 'save' + (isNew ? ' narrow' : '') + (st.type === 'transfer' ? '' : ' ' + st.scope);
+    saveKey.className = 'save' + (isNew && !preset.fixed ? ' narrow' : '') + (st.type === 'transfer' ? '' : ' ' + st.scope);
   };
   const scroll = h('div', { class: 'ed-scroll' });
   const saveKey = h('button', { class: 'save', onclick: () => commit(false), text: isNew ? '儲存' : '儲存變更' });
@@ -2164,7 +2263,12 @@ function openEditor(t0, preset = {}) {
   }
   function draw() {
     scroll.replaceChildren();
-    if (isNew) scroll.append(tplRow());
+    if (preset.fixed) scroll.append(h('div', { class: 'dca-box', style: { marginTop: 0 } },
+      seg([['monthly', '每月'], ['weekly', '每週'], ['yearly', '每年']], st.rep, v => { st.rep = v; draw(); }, 'wide'),
+      h('div', { style: { height: '8px' } }),
+      seg([[false, '到期自動記帳'], [true, '只提醒我']], st.remind, v => { st.remind = v; draw(); }, 'wide'),
+      h('p', { class: 'note small', style: { margin: '8px 0 0' }, text: '下面的日期選第一次的日期。' })));
+    else if (isNew) scroll.append(tplRow());
     scroll.append(h('div', { class: 'ed-types' },
       seg([['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']], st.type, v => { st.type = v; st.acc = null; fixDefaults(); draw(); }, 'wide'),
       st.type !== 'transfer' ? seg([['per', '個人', 'per'], ['biz', '工作室', 'biz']], st.scope, v => { st.scope = v; st.acc = null; fixDefaults(); draw(); }, 'wide scope') : null));
@@ -2210,8 +2314,8 @@ function openEditor(t0, preset = {}) {
     }
     if (dcaBox) scroll.append(dcaBox);
     if (usBox) scroll.append(usBox);
-    scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
-    if (isNew) {
+    if (!preset.fixed) scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
+    if (isNew && !preset.fixed) {
       if (st.type !== 'expense' || refund) st.inst = 0;
       const repSel = h('select', { disabled: st.inst > 1 ? true : null, onchange: e => { st.rep = e.target.value; } }, Object.entries(FREQ).map(([k, v]) => h('option', { value: k, selected: st.rep === k ? true : null, text: v })));
       const repField = h('label', { class: 'field' }, h('span', { text: st.type === 'expense' && !refund ? '重複（固定收支）' : '重複（固定收支，到期自動記）' }), repSel);
@@ -2241,7 +2345,7 @@ function openEditor(t0, preset = {}) {
     else { const last = expr.split(/[+\-×÷]/).pop(); if (last === '0') expr = expr.slice(0, -1); if (last.replace('.', '').length < 10) expr += c; }
     updateAmount();
   };
-  const againKey = isNew ? h('button', { class: 'again', type: 'button', 'aria-label': '儲存並再記一筆', onclick: () => commit(true) }, h('span', { text: '＋' }), h('small', { text: '再記一筆' })) : null;
+  const againKey = isNew && !preset.fixed ? h('button', { class: 'again', type: 'button', 'aria-label': '儲存並再記一筆', onclick: () => commit(true) }, h('span', { text: '＋' }), h('small', { text: '再記一筆' })) : null;
   const keypad = h('div', { class: 'keypad' },
     accBtn, dateBtn, sugg, kpNote,
     ['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '−', '.', '0', '×', '÷'].map(c => key(c, () => press(c), '+−×÷⌫'.includes(c) ? 'op' : '')),
@@ -2262,6 +2366,12 @@ function openEditor(t0, preset = {}) {
     if (t0 && t0.inst) t.inst = t0.inst;
     if (t0 && t0.orders) t.orders = t0.orders;
     if (t0 && t0.order) t.order = t0.order;
+    if (preset.fixed && (st.remind || t.date > todayStr())) {   // 還沒到第一次，或只提醒：先不記帳，只存固定收支
+      const day = +t.date.slice(8), r = { id: uid(), type: t.type, amount: t.amount, acc: t.acc, to: t.to, cat: t.cat, note: t.note, freq: st.rep, day, next: t.date, end: null, active: true };
+      if (st.remind) r.remind = true; if (t.noSettle) r.noSettle = true; if (t.line) r.line = t.line; if (t.ven) r.ven = t.ven;
+      S.recurring.push(r); delPhotos(added); committed = true; save(); requestPersist(); closeSheet(); render({ keep: true });
+      return toast(`已新增，${md(r.next)} ${st.remind ? '開始提醒' : '第一次自動記帳'}`);
+    }
     let instR = null;
     if (isNew && st.inst > 1 && t.type === 'expense' && t.amount > 0) {
       const n = st.inst, pl = instPlan(t.amount, n);
@@ -2293,7 +2403,7 @@ function openEditor(t0, preset = {}) {
     if (isNew && st.rep !== 'none' && !instR) {
       const day = +t.date.slice(8);
       const r = { id: uid(), type: t.type, amount: t.amount, acc: t.acc, to: t.to, cat: t.cat, note: t.note, freq: st.rep, day, next: nextDate(t.date, st.rep, day), end: null, active: true };
-      if (t.line) r.line = t.line; if (t.ven) r.ven = t.ven;
+      if (t.line) r.line = t.line; if (t.ven) r.ven = t.ven; if (t.noSettle) r.noSettle = true;
       S.recurring.push(r); t.rec = r.id;
     }
     delPhotos(removed);
@@ -2315,7 +2425,7 @@ function openEditor(t0, preset = {}) {
   const reveal = () => scroll.querySelectorAll('.accs').forEach(box => { const on = box.querySelector('.chip.on'); if (on) box.scrollLeft = Math.max(0, on.offsetLeft - 12); });
   const _draw = draw; draw = () => { _draw(); requestAnimationFrame(reveal); };
   requestAnimationFrame(reveal);
-  openSheet(isNew ? (copy ? '複製一筆' : '記一筆') : '編輯記錄', root, { tall: true, full: true, raw: true, onClose: () => { if (!committed) delPhotos(added); } });
+  openSheet(preset.fixed ? '新增固定收支' : isNew ? (copy ? '複製一筆' : '記一筆') : '編輯記錄', root, { tall: true, full: true, raw: true, onClose: () => { if (!committed) delPhotos(added); } });
 }
 
 /* ============ YEAR ============ */
@@ -2720,35 +2830,38 @@ function viewSettings() {
   const info = h('div', { class: 'small muted', style: { padding: '10px 6px' } }, `共 ${S.txns.length} 筆記錄，上次備份：${last}`);
   if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { info.append(h('div', { text: p ? '✅ 已向瀏覽器申請長期保存' : '⚠️ 瀏覽器尚未保證長期保存，請加到主畫面並定期備份' })); });
   return h('div', {},
-    h('div', { class: 'li-label', text: '記帳設定' }),
+    h('div', { class: 'li-label', text: '保護你的帳' }),
     h('div', { class: 'list' },
-      li('🏦', 'blue', '帳戶', `${liveAccounts().length} 個帳戶，${liveAccounts().filter(a => a.owner === 'biz').length} 個是工作室帳戶`, go('accounts')),
-      li('🧭', 'blue', '工作室事業線', S.lines.map(l => l.name).join('、'), go('lines')),
-      li('🗂️', 'orange', '類別', '工作室與個人的收支類別、合併、排序', go('categories')),
-      li('🎯', 'green', '預算與存錢目標', '總預算、類別預算、自訂預算、營收目標、存錢目標', go('budget')),
+      li('💾', 'amber', '備份與還原', `上次備份：${last}`, go('backup')),
+      li('🔒', 'red', 'App 鎖、Face ID', S.settings.lock ? (S.settings.lock.cred ? '已開啟，刷臉就能進來' : '已開啟，用密碼') : '還沒開，開了別人就看不到你的帳', editLock)),
+    h('div', { class: 'li-label', text: '工作室' }),
+    h('div', { class: 'list' },
       li('📦', 'orange', '訂單', (() => { const n = S.orders.filter(o => ['todo', 'sent', 'got'].includes(orderState(o))).length; return n ? `${n} 張進行中，撥款才算收入` : '卡拍拍、賣貨便的訂單，出貨到撥款一起追'; })(), go('orders')),
-      li('⚡', 'amber', '常用記帳', S.templates.length ? `${S.templates.length} 筆，記帳時一點就帶入` : '運費 60、補貨這類常記的，一點就帶入', go('templates')),
-      li('🔁', 'violet', '固定收支', `${S.recurring.filter(r => r.active).length} 個進行中，房租、電信費、分期付款`, go('recurring')),
-      li('📈', 'red', '股票與定期定額', S.holdings.length ? S.holdings.map(x => x.sym).join('、') + '，' + (S.holdings.some(x => x.dca && x.dca.amount > 0) ? '扣款日自動記帳' : '沒有定期定額') : '0050、VOO 這類定期定額，看即時股價和損益', go('stocks')),
-      li('🗓️', 'red', '年度固定支出', S.annual.length ? `${S.annual.filter(a => a.active).length} 項，一年 ${money(annualTotals().all)}` : '保險、強制險、牌照稅這類一年一次的錢', go('annual')),
-      li('⇄', 'teal', '公私往來', '還要轉多少進公司帳、從哪天開始算', openSettlement)),
-    h('div', { class: 'li-label', text: '資料' }),
-    h('div', { class: 'list' },
-      li('📥', 'teal', '匯入 Money+ CSV', '自動分公私，可以整批撤銷', go('import')),
-      li('🔎', 'blue', '找漏記的發票', S.einv ? `${einvMatch().miss.length} 張還沒記` : '匯入財政部的消費明細，列出還沒記的', go('einv')),
+      li('⇄', 'teal', '公私往來', '還要轉多少進公司帳、從哪天開始算', openSettlement),
       li('🧾', 'green', '報稅用年度報表', `${taxYearDefault()} 年工作室收入、成本，可以列印成 PDF`, () => openTaxReport(taxYearDefault())),
-      li('☁️', 'blue', '雲端自動備份', cloudStatusText(), editCloud),
-      li('💾', 'amber', '備份與還原', '匯出備份檔、還原、手機快照、匯出 CSV', go('backup'))),
-    h('div', { class: 'li-label', text: '顯示與安全' }),
+      li('🧭', 'blue', '工作室事業線', S.lines.map(l => l.name).join('、'), go('lines'))),
+    h('div', { class: 'li-label', text: '固定要付、會收到的錢' }),
     h('div', { class: 'list' },
-      li('📅', 'slate', '月份與週起始日', `每月 ${S.settings.monthStart || 1} 日開始，一週從星期${'日一二三四五六'[S.settings.weekStart || 0]}開始`, editPeriodSettings),
-      li('🔒', 'red', 'App 鎖', S.settings.lock ? (S.settings.lock.cred ? '已開啟，密碼和 Face ID / Touch ID' : '已開啟，用密碼') : '未開啟', editLock),
+      li('🔁', 'violet', '固定收支', `${S.recurring.filter(r => r.active).length} 個進行中，房租、電信費、分期付款`, go('recurring')),
+      li('🗓️', 'red', '年度固定支出', S.annual.length ? `${S.annual.filter(a => a.active).length} 項，一年 ${money(annualTotals().all)}` : '保險、強制險、牌照稅這類一年一次的錢', go('annual')),
+      li('📈', 'red', '股票與定期定額', S.holdings.length ? S.holdings.map(x => x.sym).join('、') + '，' + (S.holdings.some(x => x.dca && x.dca.amount > 0) ? '扣款日自動記帳' : '沒有定期定額') : '0050、VOO 這類定期定額，看即時股價和損益', go('stocks'))),
+    h('div', { class: 'li-label', text: '記帳更快、不漏記' }),
+    h('div', { class: 'list' },
+      li('⚡', 'amber', '常用記帳', S.templates.length ? `${S.templates.length} 筆，記帳時一點就帶入` : '運費 60、補貨這類常記的，一點就帶入', go('templates')),
+      li('🔎', 'blue', '找漏記的發票', S.einv ? `${einvMatch().miss.length} 張還沒記` : '用財政部寄來的發票清單，找出忘記記的', go('einv')),
+      li('🎯', 'green', '預算與存錢目標', '總預算、類別預算、自訂預算、營收目標、存錢目標', go('budget')),
+      li('🏦', 'blue', '帳戶', `${liveAccounts().length} 個帳戶，${liveAccounts().filter(a => a.owner === 'biz').length} 個是工作室帳戶`, go('accounts')),
+      li('🗂️', 'orange', '類別', '工作室與個人的收支類別、合併、排序', go('categories')),
+      li('📥', 'teal', '匯入 Money+ CSV', '自動分公私，可以整批撤銷', go('import'))),
+    h('div', { class: 'li-label', text: '畫面和提醒' }),
+    h('div', { class: 'list' },
       li('🔔', 'amber', '提醒', `信用卡繳款前 ${S.settings.remindDays || 5} 天、固定收支前 3 天顯示在記帳本`, editReminder),
+      li('📅', 'slate', '月份與週起始日', `每月 ${S.settings.monthStart || 1} 日開始，一週從星期${'日一二三四五六'[S.settings.weekStart || 0]}開始`, editPeriodSettings),
       h('div', { class: 'li' }, tile('🎨', 'red'), h('span', { class: 'grow' }, h('div', { text: '收支顏色' }), h('div', { class: 'small muted', text: S.settings.colorMode === 'intl' ? '收入、獲利綠色，支出、虧損紅色' : '收入、獲利紅色，支出、虧損綠色（台股習慣）' })),
         seg([['tw', '紅收綠支'], ['intl', '綠收紅支']], S.settings.colorMode === 'intl' ? 'intl' : 'tw', v => { S.settings.colorMode = v; save(); render({ keep: true }); })),
       h('label', { class: 'li' }, tile('🙈', 'slate'), h('span', { class: 'grow', text: '隱藏金額' }), h('input', { type: 'checkbox', checked: S.settings.hide, onchange: e => { S.settings.hide = e.target.checked; save(); render({ keep: true }); } }))),
     info,
-    h('p', { class: 'note small', style: { padding: '0 6px' }, text: cloudOn() ? '資料存在這支手機的瀏覽器裡，另外加密後自動存到你自己的 GitHub 私人 repo。' : '資料存在這支手機的瀏覽器裡，不會上傳。iPhone 請用 Safari 開啟後「分享 → 加入主畫面」，從主畫面圖示開啟比較不會被系統清掉。建議開啟「雲端自動備份」。' }),
+    h('p', { class: 'note small', style: { padding: '0 6px' }, text: '帳只存在這支手機裡，不會上傳到任何地方。從主畫面的圖示打開，比較不會被 iPhone 清掉。' }),
     h('p', { class: 'note small', style: { padding: '0 6px', textAlign: 'center' } }, `版本 v${APP_VERSION}　`, h('button', { class: 'link', onclick: () => checkUpdate(true), text: '檢查更新' })));
 }
 
@@ -2826,7 +2939,7 @@ async function editLock() {
   const L = S.settings.lock;
   const bio = await bioAvailable();
   const body = h('div', {},
-    h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼時，要先存下一份上鎖的備份檔，才能清除資料重新開始。那份檔案要用原本的密碼打開。' }));
+    h('p', { class: 'note', text: L ? '現在打開 App 要刷臉或輸入密碼才看得到帳。離開超過 1 分鐘再回來也會鎖。' : '開了之後，別人拿到你的手機打開這個 App，也看不到你的帳。先設一組 4 到 6 位數密碼，接著會問你要不要用 Face ID，開了以後看一眼就能進來。' }));
   if (!L) {
     body.append(h('button', { class: 'btn primary block', onclick: () => newPin('設定密碼', async p1 => {
       try {
@@ -2847,11 +2960,11 @@ async function editLock() {
       S.settings.lock = null; save(); render({ keep: true }); toast('App 鎖已關閉');
     }), text: '關閉 App 鎖' }));
   }
+  body.append(h('p', { class: 'note small', style: { marginBottom: 0 }, text: '有開 Face ID 的話，忘記密碼也能刷臉換新的，帳都還在。' }));
   openSheet('App 鎖', body);
 }
 /* 忘記密碼：先存一份上鎖的備份檔，存好才能按清除。備份檔要用原本的密碼才打得開，所以撿到手機的人看不到帳 */
 function forgotPin(L, box, unlock) {
-  const cl = CLOUD.ready && cloudOn();
   let file = null;
   const msg = h('p', { class: 'small', style: { margin: '10px 0', minHeight: '2.8em' }, role: 'status', text: '正在準備備份檔…' });
   const saveBtn = h('button', { class: 'btn primary block', disabled: true, onclick: async () => {
@@ -2861,8 +2974,7 @@ function forgotPin(L, box, unlock) {
   }, text: '1. 存下備份檔' });
   const wipeBtn = h('button', { class: 'btn block danger', style: { marginTop: '8px' }, disabled: true, onclick: async () => {
     if (!confirm('備份檔已經存好了嗎？接下來會清除這支手機上的全部資料。')) return;
-    if (cl) { msg.textContent = '上傳到雲端…'; if (!await cloudUpload({ force: true }) && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。備份檔已經有了，還是要清除嗎？')) { msg.textContent = '沒有清除，資料都還在。'; return; } }
-    await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
+    await idbClearExcept([]); S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
   }, text: '2. 清除這支手機上的資料' });
   const pane = h('div', { id: 'forgot' }, h('div', { class: 'card' },
     h('h2', { text: '忘記密碼' }),
@@ -2870,7 +2982,7 @@ function forgotPin(L, box, unlock) {
       h('p', { class: 'note', text: '這支手機有開 Face ID，刷臉通過就能直接設新密碼，資料都會留著。' }),
       h('button', { class: 'btn primary block', onclick: () => resetPinByBio(L, () => { pane.remove(); unlock(); }), text: '用 Face ID 換新密碼' }),
       h('p', { class: 'note', style: { marginTop: '14px' }, text: 'Face ID 也不能用的話，才用下面的方法。' })) : null,
-    h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' + (cl ? '你有開雲端備份，也可以用雲端密碼從雲端還原。' : '') }),
+    h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' }),
     msg, saveBtn, wipeBtn,
     h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => pane.remove(), text: '返回，再試一次密碼' })));
   box.append(pane);
@@ -3595,7 +3707,7 @@ function viewStocks() {
   const key = h('input', { value: S.settings.finnhub || '', placeholder: '選填', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   wrap.append(h('div', { class: 'card' },
     h('div', { style: { fontWeight: 650, marginBottom: '6px' }, text: '股價從哪裡來' }),
-    h('p', { class: 'note small', style: { marginTop: 0 }, text: '這個 App 的 GitHub 專案會定時抓股價（台股盤中每 20 分鐘、美股盤中每 30 分鐘，來源是證交所、櫃買中心、Yahoo Finance），App 再去讀那份檔案。要加清單以外的股票，改專案裡的 quotes-symbols.json。只會讀取股價，你的帳務不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
+    h('p', { class: 'note small', style: { marginTop: 0 }, text: '台股盤中大約每 20 分鐘、美股盤中每 30 分鐘自動更新，來源是證交所、櫃買中心、Yahoo Finance。新的股票抓不到股價時，跟 Claude 說代號就會加上。只會讀股價，你的帳不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
     h('label', { class: 'field' }, h('span', { text: '美股一直抓不到時才需要：Finnhub 免費金鑰' }), key),
     h('button', { class: 'btn', onclick: () => { S.settings.finnhub = key.value.trim(); save(); toast('已儲存'); refreshQuotes(true); }, text: '儲存並更新股價' })));
   return wrap;
@@ -3859,7 +3971,7 @@ function editGoal(g) {
 /* ----- recurring ----- */
 function viewRecurring() {
   const wrap = h('div', { class: 'stack' });
-  if (!S.recurring.length) wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有固定收支。記帳時在「重複」選每月／每週／每年，例如房租、電信費、訂閱。到期那天打開 App 會自動記入。' })));
+  if (!S.recurring.length) wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '房租、電信費、訂閱這類固定要付或會收到的錢，設一次就好。可以選到期自動記帳，或只提醒你。' })));
   else wrap.append(h('div', { class: 'list' }, S.recurring.map(r => {
     const c = catMap.get(r.cat);
     return h('button', { class: 'li', onclick: () => editRecurring(r) },
@@ -3867,10 +3979,10 @@ function viewRecurring() {
       h('span', { class: 'grow' },
         h('div', { text: r.inst ? `${r.note || (c ? c.name : '分期')} 分 ${r.inst.n} 期，每期 ${money(r.amount)}` : `${r.type === 'transfer' ? '轉帳' : (c ? c.name : '?')} ${money(r.amount)}${r.note ? '，' + r.note : ''}` }),
         r.inst ? h('div', { class: 'small muted', text: r.active ? `分期 ${Math.min(r.inst.k, r.inst.n + 1) - 1}/${r.inst.n} 已記，還有 ${r.inst.n - r.inst.k + 1} 期 ${money(r.amount * (r.inst.n - r.inst.k + 1))}，${accName(r.acc)}` : `分期 ${r.inst.n} 期已記完，總額 ${money(r.inst.total)}` }) :
-        h('div', { class: 'small muted', text: `${FREQ[r.freq]}${r.remind ? '・只提醒' : ''}，${r.active ? '下次 ' + r.next + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
+        h('div', { class: 'small muted', text: `${FREQ[r.freq]}${r.remind ? '・只提醒' : ''}，${r.active ? '下次 ' + (r.next.slice(0, 4) === todayStr().slice(0, 4) ? '' : r.next.slice(0, 4) + '/') + md(r.next) + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
       h('span', { class: 'chev', text: '›' }));
   })));
-  wrap.append(h('button', { class: 'btn block primary', onclick: () => { openEditor(null); toast('記帳時把「重複」選成每月／每週／每年'); }, text: '＋ 新增固定收支' }));
+  wrap.append(h('button', { class: 'btn block primary', onclick: () => openEditor(null, { fixed: true }), text: '＋ 新增固定收支' }));
   return wrap;
 }
 /* ============ 訂單：卡拍拍、賣貨便… 出貨到撥款，撥款才記收入 ============ */
@@ -3878,13 +3990,28 @@ const ORDER_ST = { todo: '待出貨', sent: '已出貨', got: '已取貨', done:
 const catIdByName = name => { const c = S.categories.find(x => x.scope === 'biz' && x.kind === 'income' && x.name === name && !x.archived); return c ? c.id : null; };
 const isMyship = o => catName(o.cat) === '賣貨便';
 const orderPaidTxn = o => o.paidTxn ? S.txns.find(t => t.id === o.paidTxn) || null : null;
-const orderState = o => o.status === 'cancel' ? 'cancel' : orderPaidTxn(o) ? 'done' : (o.status === 'done' ? 'got' : o.status || 'todo');
+const orderState = o => o.status === 'cancel' ? 'cancel' : orderPaidTxn(o) || o.settled ? 'done' : (o.status === 'done' ? 'got' : o.status || 'todo');
+/* 這張單賺多少：進帳扣掉成本和退款。成本只用來算這個，不會另外記支出 */
+const orderGain = o => r2(orderNet(o) - (+o.cost || 0) - (o.refunds || []).reduce((s, id) => { const t = S.txns.find(t => t.id === id); return s + (t ? t.amount : 0); }, 0));
 const orderNet = o => r2((+o.price || 0) - (+o.ship || 0) - (+o.fee || 0));
 /* 賣貨便：週一到週三取貨 → 隔週一撥款；週四到週日取貨 → 隔週三撥款（遇假日順延，所以只是預計） */
 function orderPayDate(o) {
   if (!isMyship(o) || !o.gotAt) return null;
   const dow = new Date(o.gotAt + 'T00:00:00').getDay(), mon = addDays(o.gotAt, -((dow + 6) % 7)), next = addDays(mon, 7);
   return dow >= 1 && dow <= 3 ? next : addDays(next, 2);
+}
+/* 一次改幾張訂單的狀態，按錯可以復原 */
+function ordersTo(list, k, msg, lost = []) {   // lost：沒取貨的運費，這次一起結掉
+  const prev = new Map(list.concat(lost).map(o => [o.id, JSON.stringify(o)]));
+  for (const o of list) {
+    if (k === 'done') { o.settled = true; if (!o.gotAt) o.gotAt = todayStr(); o.status = 'got'; continue; }
+    o.status = k;
+    if (!o.sentAt) o.sentAt = todayStr();
+    if (k === 'got' && !o.gotAt) o.gotAt = todayStr();
+  }
+  for (const o of lost) o.shipLostPaid = 'settled';
+  save(); render({ keep: true });
+  toastAction(msg, '復原', () => { S.orders = S.orders.map(o => prev.has(o.id) ? JSON.parse(prev.get(o.id)) : o); save(); render({ keep: true }); toast('已復原'); }, 10000);
 }
 const orderTitle = o => [o.buyer, o.item].filter(Boolean).join('・') || '（沒填買家）';
 function viewOrders() {
@@ -3897,11 +4024,13 @@ function viewOrders() {
     h('button', { class: 'btn', onclick: () => openPayout(null), text: '💰 登記撥款' })));
   const row = ([o, st]) => {
     const c = catMap.get(o.cat), pd = st === 'got' ? orderPayDate(o) : null;
-    const sub = [c ? c.name : '平台已刪除', ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
-    return h('button', { class: 'li', onclick: () => editOrder(o) },
+    const sub = [c ? c.name : '平台已刪除', tab === 'open' && !o.issue ? '' : ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
+    const next = { todo: ['已出貨', () => ordersTo([o], 'sent', '已出貨')], sent: ['已取貨', () => ordersTo([o], 'got', '已取貨')], got: ['已撥款', () => openPayout(o.cat, [o.id])] }[st];
+    return h('div', { class: 'li' }, h('button', { class: 'li-main', type: 'button', onclick: () => editOrder(o) },
       h('span', {}, catGlyph(c)),
       h('span', { class: 'grow' }, h('div', { class: 'ellip', text: orderTitle(o) }), h('div', { class: 'small ' + (o.issue && st !== 'done' && st !== 'cancel' ? 'neg' : 'muted') + ' ellip', text: sub })),
-      h('span', { class: 'tnum', style: { fontWeight: 600 }, text: money(o.price || 0) }));
+      h('span', { style: { textAlign: 'right' } }, h('div', { class: 'tnum', style: { fontWeight: 600 }, text: money(o.price || 0) }), +o.cost > 0 && st !== 'cancel' ? h('div', { class: 'small muted tnum', text: '賺 ' + money(orderGain(o)) }) : null)),
+      next ? h('button', { class: 'li-act', type: 'button', 'aria-label': `${orderTitle(o)}：${next[0]}`, onclick: next[1], text: next[0] }) : null);
   };
   const list = all.filter(([, st]) => tab === 'open' ? ['todo', 'sent', 'got'].includes(st) : st === tab);
   if (!list.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: tab === 'open' ? '沒有進行中的訂單。成立一張單就按「＋ 新增訂單」，出貨、取貨點一下改狀態；錢進帳時按「登記撥款」才記成收入。' : '沒有訂單。' }))); return wrap; }
@@ -3921,7 +4050,7 @@ function editOrder(o0) {
   const num = (v, ph, lbl) => h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: v === '' || v == null ? '' : v, placeholder: ph, 'aria-label': lbl });
   const buyer = h('input', { value: o.buyer || '', placeholder: '買家暱稱', 'aria-label': '買家' });
   const item = h('input', { value: o.item || '', placeholder: '例如 皮卡丘 SAR', 'aria-label': '內容' });
-  const price = num(o.price, '買家付的金額', '金額'), ship = num(o.ship, '0', '運費'), fee = num(o.fee, '0', '平台扣的手續費');
+  const price = num(o.price, '0', '金額'), cost = num(o.cost || '', '選填', '成本'), ship = num(o.ship, '0', '運費'), fee = num(o.fee, '0', '平台扣的手續費');
   const date = h('input', { type: 'date', value: o.date || todayStr(), 'aria-label': '成立日期' });
   const gotAt = h('input', { type: 'date', value: o.gotAt || '', 'aria-label': '取貨日' });
   const issueOn = h('input', { type: 'checkbox', checked: !!o.issue });
@@ -3931,14 +4060,14 @@ function editOrder(o0) {
   const drawPlat = () => platBox.replaceChildren(...plats.map(c => h('button', { class: 'chip' + (o.cat === c.id ? ' on' : ''), type: 'button', onclick: () => { o.cat = c.id; drawPlat(); hint(); } }, catGlyph(c), c.name)));
   const hint = () => {
     const net = r2((+price.value || 0) - (+ship.value || 0) - (+fee.value || 0));
-    msg.textContent = (+price.value > 0 ? `撥款時大約進帳 ${money(net)}。` : '') + (catName(o.cat) === '賣貨便' ? '賣貨便：運費從貨款扣；買家刷卡扣 2%、icash Pay 扣 2.2%。' : '');
+    msg.textContent = (+price.value > 0 ? `撥款時大約進帳 ${money(net)}${+cost.value > 0 ? `，賺 ${money(net - cost.value)}` : ''}。` : '') + (catName(o.cat) === '賣貨便' ? '賣貨便：運費從貨款扣；買家刷卡扣 2%、icash Pay 扣 2.2%。' : '');
   };
-  [price, ship, fee].forEach(x => x.addEventListener('input', hint));
+  [price, ship, fee, cost].forEach(x => x.addEventListener('input', hint));
   drawPlat(); hint();
   const read = () => {
     if (!o.cat) { toast('請選平台'); return false; }
     if (!(+price.value > 0)) { toast('請填金額'); return false; }
-    Object.assign(o, { buyer: buyer.value.trim(), item: item.value.trim(), price: r2(price.value), ship: +ship.value > 0 ? r2(ship.value) : 0, fee: +fee.value > 0 ? r2(fee.value) : 0, date: date.value || todayStr(), issue: issueOn.checked ? (issue.value.trim() || '有問題') : null });
+    Object.assign(o, { buyer: buyer.value.trim(), item: item.value.trim(), price: r2(price.value), ship: +ship.value > 0 ? r2(ship.value) : 0, fee: +fee.value > 0 ? r2(fee.value) : 0, cost: +cost.value > 0 ? r2(cost.value) : 0, date: date.value || todayStr(), issue: issueOn.checked ? (issue.value.trim() || '有問題') : null });
     if (gotAt.value) o.gotAt = gotAt.value;
     return true;
   };
@@ -3965,6 +4094,7 @@ function editOrder(o0) {
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '買家' }), buyer), h('label', { class: 'field' }, h('span', { text: '成立日期' }), date)),
     h('label', { class: 'field' }, h('span', { text: '內容' }), item),
     h('div', { class: 'fgrid3' }, h('label', { class: 'field' }, h('span', { text: '金額' }), price), h('label', { class: 'field' }, h('span', { text: '運費' }), ship), h('label', { class: 'field' }, h('span', { text: '手續費' }), fee)),
+    h('label', { class: 'field', style: { marginTop: '10px' } }, h('span', { text: '這張卡當初多少錢買的（選填，用來算賺多少）' }), cost),
     msg,
     !isNew && (st === 'got' || o.gotAt) ? h('label', { class: 'field' }, h('span', { text: '取貨日（算撥款日用）' }), gotAt) : null,
     h('label', { class: 'li', style: { padding: '8px 0' } }, issueOn, h('span', { class: 'grow' }, h('div', { text: '有問題（客訴、退貨、改金額談不攏）' }), h('div', { class: 'small muted', text: '會排在最上面，記帳本也會提醒' }))),
@@ -3973,6 +4103,7 @@ function editOrder(o0) {
     btns.length ? h('div', { class: 'row-btns' }, btns) : null,
     h('div', { class: 'row-btns', style: { marginTop: '8px' } },
       h('button', { class: 'btn' + (isNew ? ' primary' : ''), onclick: () => { if (read()) store(isNew ? '已新增訂單' : '已更新'); }, text: isNew ? '儲存' : '儲存變更' }),
+      st === 'done' && o.settled && !paid ? h('button', { class: 'btn', onclick: () => { delete o.settled; store('改回等撥款'); }, text: '改回等撥款' }) : null,
       st === 'done' ? h('button', { class: 'btn', onclick: () => { if (!read()) return; const i = S.orders.findIndex(x => x.id === o.id); if (i >= 0) S.orders[i] = o; save(); closeSheet(); orderRefund(o); }, text: '↩️ 退款給買家' }) : null,
       !isNew && st !== 'cancel' && st !== 'done' ? h('button', { class: 'btn danger', onclick: () => {
         if (!confirm(st === 'todo' ? '取消這張訂單？' : '取消這張訂單？已經寄出的話，運費會在登記撥款時提醒你扣掉。')) return;
@@ -3999,7 +4130,7 @@ function openPayout(cat, pre) {
   const draw = () => {
     const cands = S.orders.filter(o => o.cat === cat && (['sent', 'got'].includes(orderState(o)) || (orderState(o) === 'todo' && (pre || []).includes(o.id)))).sort((a, b) => (a.gotAt || a.date || '').localeCompare(b.gotAt || b.date || ''));
     if (!pre && !picked.size) cands.filter(o => orderState(o) === 'got' && (!orderPayDate(o) || orderPayDate(o) <= todayStr())).forEach(o => picked.add(o.id));
-    const lostList = S.orders.filter(o => o.cat === cat && o.shipLost && !(o.shipLostPaid && S.txns.some(t => t.id === o.shipLostPaid)));
+    const lostList = S.orders.filter(o => o.cat === cat && o.shipLost && !(o.shipLostPaid && (o.shipLostPaid === 'settled' || S.txns.some(t => t.id === o.shipLostPaid))));
     if (lost == null) lost = new Set(lostList.map(o => o.id));
     const sum = () => r2(cands.filter(o => picked.has(o.id)).reduce((s, o) => s + orderNet(o), 0) - lostList.filter(o => lost.has(o.id)).reduce((s, o) => s + (+o.ship || 0), 0));
     const upd = () => { if (!amtTouched) amt.value = sum() > 0 ? sum() : ''; };
@@ -4014,7 +4145,7 @@ function openPayout(cat, pre) {
       cands.length ? h('div', { class: 'list' }, cands.map(o => { const pd = orderPayDate(o); return ck(o, picked.has(o.id), picked, orderTitle(o), `${ORDER_ST[orderState(o)]}${pd ? `，預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : ''}，${money(o.price)} − 運費 ${money(o.ship || 0)}${o.fee ? ' − 手續費 ' + money(o.fee) : ''}`, money(orderNet(o))); }))
         : h('p', { class: 'note', text: `${catName(cat)}沒有已出貨、還沒撥款的訂單。` }),
       lostList.length ? h('div', {}, h('div', { class: 'lbl', text: '沒取貨的運費（從這次撥款扣）' }), h('div', { class: 'list' }, lostList.map(o => ck(o, lost.has(o.id), lost, orderTitle(o), '買家沒取貨，運費不退', '−' + money(o.ship))))) : null,
-      h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '實際進帳金額' }), amt), h('label', { class: 'field' }, h('span', { text: '進帳日期' }), date)),
+      h('div', { class: 'fgrid', style: { marginTop: '12px' } }, h('label', { class: 'field' }, h('span', { text: '實際進帳金額' }), amt), h('label', { class: 'field' }, h('span', { text: '進帳日期' }), date)),
       h('label', { class: 'field' }, h('span', { text: '進到哪個帳戶' }), accSel),
       h('p', { class: 'note small', style: { marginTop: 0 }, text: '金額先幫你算好，跟銀行進帳不同就改成實際的。會記成一筆工作室收入，類別是平台名稱。' }),
       h('button', { class: 'btn primary block', onclick: () => {
@@ -4037,7 +4168,11 @@ function openPayout(cat, pre) {
           S.orders = S.orders.map(o => prev.has(o.id) ? JSON.parse(prev.get(o.id)) : o);
           save(); render({ keep: true }); toast('已復原');
         }, 10000);
-      }, text: '記成收入' }));
+      }, text: '記成收入' }),
+      cands.length ? h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => {
+        const list = cands.filter(o => picked.has(o.id)); if (!list.length) return toast('勾選這次撥款的訂單');
+        closeSheet(); ordersTo(list, 'done', `${list.length} 張標成已撥款，沒有多記收入`, lostList.filter(o => lost.has(o.id)));
+      }, text: '這筆收入之前記過了，只標成已撥款' }) : null);
     upd();
   };
   draw();
@@ -4139,8 +4274,15 @@ function viewEinv() {
     const m = einvMatch();
     toastAction(`讀到 ${list.length} 張發票，${m.miss.length} 張還沒記`, '復原', () => { S.einv = prev; save(); render({ keep: true }); }, 10000);
   } });
-  wrap.append(h('p', { class: 'note', style: { margin: '0 4px' }, text: '到財政部電子發票整合服務平台下載載具的消費明細（CSV），選這個檔案，就會列出你還沒記的發票。只是比對：同一張發票號碼、或前後兩天內同金額的支出，就算記過了。不會自己記帳，點「補記」再選帳戶和類別。' }), file);
-  wrap.append(h('button', { class: 'btn block primary', onclick: () => file.click(), text: S.einv ? '📂 換一份消費明細' : '📂 選消費明細檔' }));
+  const pickBtn = h('button', { class: 'btn block primary', onclick: () => file.click(), text: S.einv ? '📂 換一份發票清單' : '📂 選發票清單檔案' });
+  const how = h('details', { class: 'card', open: S.einv ? null : true },
+    h('summary', { style: { fontWeight: 700, minHeight: '28px' }, text: '發票清單從哪裡來？' }),
+    h('ol', { class: 'steps' },
+      h('li', {}, '用手機條碼登入', h('a', { class: 'link', href: 'https://www.einvoice.nat.gov.tw/', target: '_blank', rel: 'noopener', text: '財政部電子發票網站' }), '。'),
+      h('li', { text: '在「個人化服務設定」裡開啟「消費發票彙整通知」（要先驗證 Email）。' }),
+      h('li', { text: '財政部寄信來時，把附件存到 iPhone 的「檔案」。' }),
+      h('li', { text: '回到這裡按「選發票清單檔案」，選那個附件。' })));
+  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '買東西存進手機條碼的發票，跟你記的帳比對一次，列出忘記記的。只會列出來，不會自己記帳，不用這個功能也沒關係。' })), file, pickBtn, how);
   if (!S.einv) return wrap;
   const E = S.einv, m = einvMatch();
   const d0 = E.list.reduce((a, x) => !a || x.date < a ? x.date : a, null), d1 = E.list.reduce((a, x) => !a || x.date > a ? x.date : a, null);
@@ -4169,7 +4311,9 @@ function viewEinv() {
 function viewTemplates() {
   const wrap = h('div', { class: 'stack' });
   wrap.append(h('p', { class: 'note', style: { margin: '0 4px' }, text: '記帳時最上面一排 ⚡，點一下就帶入類別、帳戶、備註和金額，再按儲存。記帳畫面按「＋ 存成常用」就能加；虛線的是你最近常記、還沒存的。' }));
-  if (!S.templates.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有常用記帳。按「＋ 記一筆」，填好後按上面的「＋ 存成常用」。' }))); return wrap; }
+  const addBtn = h('button', { class: 'btn block primary', onclick: () => openEditor(null), text: '＋ 新增常用記帳' });
+  if (!S.templates.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有常用記帳。填一次類別、帳戶和金額，再按上面的「＋ 存成常用」。' })), addBtn); return wrap; }
+  wrap.append(addBtn);
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= S.templates.length) return; const a = S.templates; [a[i], a[j]] = [a[j], a[i]]; save(); render({ keep: true }); };
   wrap.append(h('div', { class: 'list' }, S.templates.map((tp, i) => {
     const c = catMap.get(tp.cat);
@@ -4239,12 +4383,23 @@ async function shareOrDownload(blob, name) {
       await navigator.share({ files: [file], title: name });
       return true;
     }
-  } catch (e) { if (e && e.name === 'AbortError') return false; }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return false;
+    if (e && e.name === 'NotAllowedError' && !$('#lock')) return shareAgain(blob, name);   // 照片多、準備太久，iPhone 要再按一次才肯打開分享
+  }
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return true;
 }
+const shareAgain = (blob, name) => new Promise(res => {
+  let done = false; const end = v => { if (!done) { done = true; res(v); } };
+  openSheet('檔案準備好了', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '按下面的按鈕，選「儲存到檔案」。' }),
+    h('button', { class: 'btn primary block', onclick: async () => {
+      try { await navigator.share({ files: [new File([blob], name, { type: blob.type })], title: name }); end(true); closeSheet(); } catch (e) { if (!e || e.name !== 'AbortError') toast('沒有存成功，再按一次'); }
+    }, text: '存檔案' })), { onClose: () => end(false) });
+});
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
 /* 整份資料加照片，備份檔的內容 */
 async function backupObj() {
@@ -4272,7 +4427,7 @@ async function openLocked(f, pin) {
 async function exportBackup() {
   const data = JSON.stringify(await backupObj());
   const ok = await shareOrDownload(new Blob([data], { type: 'application/json' }), `公私分明備份-${todayStr().replace(/-/g, '')}.json`);
-  if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份檔已產生（${(data.length / 1048576).toFixed(1)} MB），請存到「檔案」或雲端硬碟`); }
+  if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份好了（${S.txns.length} 筆記錄）`); }
 }
 const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function exportTxCSV(list, name) {
@@ -4364,9 +4519,11 @@ async function restoreFrom(j) {
   const next = keepLock(migrate(JSON.parse(JSON.stringify(st))));   // 先確定讀得懂，才動目前的資料
   await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
   let miss = 0;
-  for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
+  for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (e) { console.warn(e); } }
   photoURLs.clear();
-  S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+  const have = new Set((await idbKeys()).map(String));
+  miss = new Set(next.txns.flatMap(t => t.photos || []).filter(id => !have.has('img:' + id))).size;
+  S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，有 ${miss} 張憑證照片不在備份裡` : '已還原（之前的資料留在「手機裡的自動快照」）');
 }
 function viewBackup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
@@ -4375,6 +4532,10 @@ function viewBackup() {
       const j = JSON.parse(await f.text());
       if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
       if (j && j.kind === 'add') return importAdditions(j);
+      if (j && j.kind === 'cloud') {   // 舊版存在 GitHub 的加密備份
+        const pass = prompt('這是以前的雲端備份，輸入當時設的雲端密碼'); if (!pass) return;
+        const got = await cloudOpen(JSON.stringify(j), pass); return await restoreFrom({ state: got.obj.state, exported: j.at });
+      }
       if (j && j.kind === 'locked') return askPin('輸入這份備份的密碼', async pin => { try { await restoreFrom(await openLocked(j, pin)); } catch (err) { toast('還原失敗：' + err.message); } });
       await restoreFrom(j);
     } catch (err) { toast('還原失敗：' + err.message); }
@@ -4387,16 +4548,16 @@ function viewBackup() {
   snapCard().then(c => snapBox.replaceChildren(c)).catch(() => {});
   return h('div', { class: 'stack' },
     h('section', { class: 'card' },
-      h('h2', { text: '雲端自動備份' }),
-      h('p', { class: 'note', text: cloudStatusText() }),
-      h('button', { class: 'btn primary block', onclick: editCloud, text: CLOUD.cfg && CLOUD.cfg.token ? '☁️ 雲端備份設定' : '☁️ 開啟雲端自動備份' })),
+      h('h2', { text: '備份' }),
+      h('p', { class: 'note', text: S.settings.lastBackup ? `上次備份：${new Date(S.settings.lastBackup).toLocaleDateString('zh-TW')}` : '還沒有備份過。' }),
+      h('button', { class: 'btn primary block', onclick: exportBackup, text: '💾 備份到 iPhone' }),
+      h('ol', { class: 'steps' },
+        h('li', { text: '按上面的按鈕，選「儲存到檔案」。' }),
+        h('li', { text: '選 iCloud 雲碟，按「儲存」。手機壞了或換手機，檔案都還在。' })),
+      h('p', { class: 'note small', style: { marginBottom: 0 }, text: '全部記錄和憑證照片都在裡面。隔 14 天沒備份，記帳本會提醒你。檔案沒有上鎖，不要傳給別人。' })),
     h('section', { class: 'card' },
-      h('h2', { text: '備份檔' }),
-      h('p', { class: 'note', text: '把全部資料（含憑證照片）存成一個檔案，可以存到 iCloud 雲碟或 Google 雲端硬碟。換手機時在新手機用「還原」匯回來。' }),
-      h('button', { class: 'btn block', onclick: exportBackup, text: '💾 匯出備份檔' })),
-    h('section', { class: 'card' },
-      h('h2', { text: '還原' }),
-      h('p', { class: 'note', text: '選擇之前匯出的 .json 備份檔，會取代目前的全部資料。' }),
+      h('h2', { text: '換手機、把帳拿回來' }),
+      h('p', { class: 'note', text: '選之前存的備份檔。會換成備份檔裡的帳，現在的帳會先留一份快照。' }),
       h('button', { class: 'btn block', onclick: () => restore.click(), text: '📂 從備份檔還原' }), restore),
     snapBox,
     h('section', { class: 'card' },
@@ -4414,7 +4575,7 @@ function viewBackup() {
         if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定。清除前會在「手機裡的自動快照」留一份，要連快照一起刪，到快照清單按刪除。確定？')) return;
         if (!confirm('再確認一次：真的要全部清除？')) return;
         await snapshot('清除全部資料前');
-        await idbClearExcept(['snap:', 'cloud:']); photoURLs.clear();
+        await idbClearExcept(['snap:']); photoURLs.clear();
         S = defaultState(); await flush(); U.page = null; U.tab = 'home'; render(); toast('已清除');
       }, text: '清除全部資料' })));
 }
@@ -4966,7 +5127,7 @@ async function snapCard() {
   const idx = await snapList();
   const box = h('section', { class: 'card' },
     h('h2', { text: '手機裡的自動快照' }),
-    h('p', { class: 'note', text: '每天第一次打開 App，以及還原、匯入、補算、清除資料之前，會自動在這支手機留一份快照。手機壞掉或 App 被刪掉時快照也會不見，所以還是要靠雲端備份或備份檔。' }));
+    h('p', { class: 'note', text: '每天第一次打開 App，以及還原、匯入、補算、清除資料之前，會自動在這支手機留一份快照。手機壞掉或 App 被刪掉時快照也會不見，所以還是要記得備份。' }));
   if (!idx.length) box.append(h('div', { class: 'small muted', text: '還沒有快照。' }));
   else box.append(h('div', { class: 'list' }, idx.map(x => h('div', { class: 'li' },
     h('span', { class: 'grow' }, h('div', { text: new Date(x.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '　' + x.reason }), h('div', { class: 'small muted', text: `${x.n} 筆記錄` })),
@@ -4977,7 +5138,7 @@ async function snapCard() {
     }, text: '刪除' })))));
   return box;
 }
-/* 列出 IndexedDB 的 key；清除資料時用來保留快照或雲端設定 */
+/* 列出 IndexedDB 的 key；清除資料時用來保留快照 */
 function idbKeys() {
   return idbRetry((db, ok, bad) => { const q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = () => ok(q.result || []); q.onerror = () => bad(q.error); });
 }
@@ -4986,12 +5147,10 @@ async function idbClearExcept(keepPrefixes) {
   for (const k of keys) if (!keepPrefixes.some(p => String(k).startsWith(p))) await idbDel(k);
 }
 
-/* ============ 雲端自動備份：存到 Wei 自己的 GitHub 私人 repo ============
-   上傳前用「雲端密碼」加密（PBKDF2 → AES-GCM），GitHub 上只看得到亂碼。
-   金鑰、密碼產生的加密鑰匙只存在這支手機的 IndexedDB（cloud:*），不會進備份檔或 public repo。
-   記帳改動後約 30 秒上傳一次；App 切到背景時馬上上傳。每次上傳是一個 commit，GitHub 會留著每個版本。 */
-const CLOUD_FILE = 'ledger.json', CLOUD_ITER = 310000;
-const CLOUD = { cfg: null, key: null, timer: null, busy: false, ready: false };
+/* ============ 備份檔加密 ============
+   忘記密碼時存的「上鎖備份檔」用密碼加密（PBKDF2 → AES-GCM）。
+   2.14 起沒有 GitHub 雲端備份了（Wei 2026/12/25 說不要）；以前存在 GitHub 的 ledger.json 還是可以用「從備份檔還原」讀回來。 */
+const CLOUD_ITER = 310000;
 const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
 async function cloudDeriveKey(pass, salt, iter) {
@@ -5012,224 +5171,14 @@ async function cloudSeal(key, salt, iter, obj) {
 }
 async function cloudOpen(text, pass, key) {
   const f = JSON.parse(text);
-  if (!f || f.kind !== 'cloud' || !f.data) throw new Error('這不是公私分明的雲端備份');
+  if (!f || f.kind !== 'cloud' || !f.data) throw new Error('這不是公私分明的備份檔');
   const k = key || await cloudDeriveKey(pass, b64d(f.kdf.salt), f.kdf.iter);
   let bytes;
   try { bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(f.iv) }, k, b64d(f.data))); }
-  catch (_) { const e = new Error('雲端密碼不對'); e.badPass = true; throw e; }
+  catch (_) { const e = new Error('密碼不對'); e.badPass = true; throw e; }
   if (f.gz) bytes = await zipBytes(bytes, true);
   return { obj: JSON.parse(new TextDecoder().decode(bytes)), file: f, key: k };
 }
-async function cloudSealBlob(key, blob) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new Uint8Array(await blob.arrayBuffer())));
-  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
-}
-async function cloudOpenBlob(key, u8) {
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(0, 12) }, key, u8.subarray(12));
-  return new Blob([pt], { type: 'image/jpeg' });
-}
-async function gh(cfg, method, path, body, accept, bin) {
-  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}${path}`, {
-    method, cache: 'no-store',
-    headers: Object.assign({ Authorization: `Bearer ${cfg.token}`, Accept: accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}),
-    body: body ? JSON.stringify(body) : undefined });
-  if (accept && accept.includes('raw') && r.ok) return bin ? new Uint8Array(await r.arrayBuffer()) : r.text();
-  const j = r.status === 204 ? null : await r.json().catch(() => null);
-  if (!r.ok) { const e = new Error(ghError(r.status, j)); e.status = r.status; throw e; }
-  return j;
-}
-function ghError(status, j) {
-  if (status === 401) return 'GitHub 金鑰失效或過期，請建一組新的';
-  if (status === 403) return 'GitHub 金鑰沒有寫入這個 repo 的權限（Contents 要選 Read and write）';
-  if (status === 404) return '找不到這個 repo，或金鑰沒有開放這個 repo';
-  if (status === 409 || status === 422) return '雲端的檔案被別的裝置改過';
-  return (j && j.message) || `GitHub 回應 ${status}`;
-}
-async function cloudSaveCfg() { if (CLOUD.cfg) await idbSet('cloud:cfg', CLOUD.cfg).catch(e => console.warn(e)); }
-async function cloudLoad() {
-  try { CLOUD.cfg = await idbGet('cloud:cfg') || null; CLOUD.key = await idbGet('cloud:key') || null; } catch (_) { CLOUD.cfg = null; }
-  CLOUD.ready = true;
-  if (cloudOn() && (S.savedAt || 0) > (CLOUD.cfg.lastSaved || 0)) cloudSchedule(5000);   // 上次關掉前還沒上傳的
-}
-const cloudOn = () => !!(CLOUD.cfg && CLOUD.cfg.on && CLOUD.key && CLOUD.cfg.token && !CLOUD.cfg.conflict);
-function cloudSchedule(ms = 30000) {
-  if (!cloudOn() || readOnly) return;
-  clearTimeout(CLOUD.timer);
-  const gap = Math.max(ms, 60000 - (Date.now() - (CLOUD.cfg.lastTry || 0)));   // 最快一分鐘一次
-  CLOUD.timer = setTimeout(() => cloudUpload(), gap);
-}
-async function cloudUpload(o = {}) {
-  const cfg = CLOUD.cfg;
-  if (!cfg || !CLOUD.key || CLOUD.busy || readOnly || !S) return false;
-  if (!o.force && (!cloudOn() || (S.savedAt || 0) <= (cfg.lastSaved || 0))) return false;
-  if (navigator.onLine === false) { cfg.lastErr = '沒有網路，連上後會自動上傳'; return false; }
-  CLOUD.busy = true; clearTimeout(CLOUD.timer); cfg.lastTry = Date.now();
-  try {
-    await flush();
-    const savedAt = S.savedAt;
-    const text = await cloudSeal(CLOUD.key, b64d(cfg.salt), cfg.iter, { state: S });
-    const body = { message: `備份 ${new Date().toLocaleString('zh-TW', { hour12: false })}`, content: b64e(new TextEncoder().encode(text)) };
-    if (cfg.lastSha) body.sha = cfg.lastSha;
-    let r;
-    try { r = await gh(cfg, 'PUT', '/contents/' + CLOUD_FILE, body); }
-    catch (e) {
-      if (e.status === 409 || e.status === 422) { cfg.conflict = true; cfg.lastErr = '雲端的備份被別支手機改過，自動上傳先暫停'; await cloudSaveCfg(); return false; }
-      throw e;
-    }
-    cfg.lastSha = r.content.sha; cfg.lastAt = Date.now(); cfg.lastSaved = savedAt; cfg.lastErr = null; cfg.lastBytes = text.length;
-    await cloudSaveCfg();
-    await cloudPhotos();
-    if (o.manual) toast('已上傳到雲端');
-    if (U.page === 'backup' || (U.tab === 'settings' && !U.page)) render({ keep: true });
-    return true;
-  } catch (e) {
-    cfg.lastErr = e.message || String(e); await cloudSaveCfg();
-    if (o.manual || !cfg.errShown) { cfg.errShown = true; toast('雲端備份失敗：' + cfg.lastErr); }
-    return false;
-  } finally { CLOUD.busy = false; if (cloudOn() && (S.savedAt || 0) > (cfg.lastSaved || 0)) cloudSchedule(); }
-}
-/* 照片另外存成 photos/<id>.bin（加密），每張只傳一次 */
-async function cloudPhotos() {
-  const cfg = CLOUD.cfg; cfg.sent = cfg.sent || {};
-  const ids = [...new Set(S.txns.flatMap(t => t.photos || []))].filter(id => !cfg.sent[id]).slice(0, 15);
-  for (const id of ids) {
-    const b = await idbGet('img:' + id).catch(() => null); if (!b) continue;
-    const u8 = await cloudSealBlob(CLOUD.key, b);
-    try { await gh(cfg, 'PUT', `/contents/photos/${encodeURIComponent(id)}.bin`, { message: '憑證照片', content: b64e(u8) }); }
-    catch (e) { if (e.status !== 422) throw e; }   // 422：已經傳過了
-    cfg.sent[id] = 1; await cloudSaveCfg();
-  }
-}
-async function cloudDownload(cfg) {
-  const meta = await gh(cfg, 'GET', '/contents/' + CLOUD_FILE).catch(e => { if (e.status === 404) return null; throw e; });
-  if (!meta) return null;
-  const text = await gh(cfg, 'GET', '/contents/' + CLOUD_FILE, null, 'application/vnd.github.raw+json');
-  return { text, sha: meta.sha };
-}
-async function cloudRestore(pass) {
-  const cfg = CLOUD.cfg;
-  const got = await cloudDownload(cfg);
-  if (!got) throw new Error('雲端還沒有備份');
-  const { obj, file, key } = await cloudOpen(got.text, pass, pass ? null : CLOUD.key);
-  const st = obj.state;
-  if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('雲端備份的內容讀不懂');
-  if (!confirm(`雲端備份是 ${new Date(file.at).toLocaleString('zh-TW')} 的，有 ${st.txns.length} 筆記錄。還原會取代這支手機上的 ${S.txns.length} 筆（目前的會先存一份快照），確定？`)) return false;
-  await snapshot('雲端還原前');
-  let miss = 0;
-  for (const id of new Set(st.txns.flatMap(t => t.photos || []))) {
-    if (await idbGet('img:' + id).catch(() => null)) continue;
-    try {
-      const u8 = await gh(cfg, 'GET', `/contents/photos/${encodeURIComponent(id)}.bin`, null, 'application/vnd.github.raw+json', true);
-      await idbSet('img:' + id, await cloudOpenBlob(key, u8)); cfg.sent = cfg.sent || {}; cfg.sent[id] = 1;
-    } catch (_) { miss++; }
-  }
-  CLOUD.key = key; await idbSet('cloud:key', key);
-  cfg.salt = file.kdf.salt; cfg.iter = file.kdf.iter; cfg.lastSha = got.sha; cfg.conflict = false; cfg.lastErr = null;
-  S = keepLock(migrate(st)); reindex(); await flush(); cfg.lastSaved = S.savedAt; cfg.lastAt = Date.now(); await cloudSaveCfg();
-  photoURLs.clear(); render(); toast(miss ? `已從雲端還原，${miss} 張照片沒抓到` : '已從雲端還原');
-  return true;
-}
-function cloudStatusText() {
-  const c = CLOUD.cfg;
-  if (!c || !c.token) return '還沒設定，改動後自動加密存到你的 GitHub';
-  if (c.conflict) return '⚠️ 暫停：雲端被別支手機改過';
-  if (!c.on) return '已暫停';
-  if (!CLOUD.key) return '⚠️ 要重新輸入雲端密碼';
-  if (c.lastErr) return '⚠️ ' + c.lastErr;
-  if (c.expires && c.expires <= addDays(todayStr(), 14)) return `⚠️ GitHub 金鑰 ${c.expires} 到期，請換新的`;
-  return c.lastAt ? `已開啟，上次上傳 ${new Date(c.lastAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '已開啟，還沒上傳過';
-}
-function editCloud() {
-  const c = CLOUD.cfg || {};
-  const inp = (val, ph, type) => h('input', { type: type || 'text', value: val || '', placeholder: ph || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-  const owner = inp(c.owner, '你的 GitHub 帳號，例如 l46141111');
-  const repo = inp(c.repo || 'gongsi-ledger-backup', 'gongsi-ledger-backup');
-  const token = inp(c.token ? '••••••••' : '', 'github_pat_ 開頭的金鑰', 'password');
-  const exp = inp(c.expires || addDays(todayStr(), 365), '', 'date');
-  const pass1 = inp('', '至少 8 個字，自己記得住', 'password'), pass2 = inp('', '再輸入一次', 'password');
-  const msg = h('div', { class: 'small', style: { marginTop: '6px' } });
-  const steps = h('details', { class: 'note small', open: c.token ? null : true },
-    h('summary', { text: '第一次設定：在 GitHub 要做的兩件事' }),
-    h('ol', { style: { paddingLeft: '18px', margin: '6px 0' } },
-      h('li', { text: '建一個私人 repo：GitHub 右上角「＋」→ New repository，名稱填 gongsi-ledger-backup，選 Private，按 Create repository。' }),
-      h('li', { text: '建一組只能寫這個 repo 的金鑰：頭像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。Expiration 選 1 年；Repository access 選 Only select repositories，挑 gongsi-ledger-backup；Permissions 加 Contents，選 Read and write。產生後複製 github_pat_ 開頭的金鑰貼到下面。' }),
-      h('li', { text: '雲端密碼是你自己設的，用來加密；換手機還原時要用。忘記就打不開雲端備份，請記在安全的地方。' })));
-  const on = h('input', { type: 'checkbox', checked: c.on !== false });
-  const body = h('div', {},
-    h('p', { class: 'note', style: { marginTop: 0 }, text: '記帳改動後大約 30 秒，自動把加密過的資料存到你自己的 GitHub 私人 repo（含憑證照片），每個版本都留著。GitHub 上只看得到亂碼。' }),
-    steps,
-    h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'GitHub 帳號' }), owner), h('label', { class: 'field' }, h('span', { text: 'repo 名稱' }), repo)),
-    h('label', { class: 'field' }, h('span', { text: 'GitHub 金鑰' }), token),
-    h('label', { class: 'field' }, h('span', { text: '金鑰到期日（快到期會提醒）' }), exp),
-    CLOUD.key && c.token ? null : h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '雲端密碼' }), pass1), h('label', { class: 'field' }, h('span', { text: '再輸入一次' }), pass2)),
-    c.token ? h('label', { class: 'li', style: { padding: '8px 0' } }, on, h('span', { class: 'grow', text: '自動上傳' })) : null,
-    msg,
-    h('div', { class: 'row-btns', style: { marginTop: '10px' } },
-      h('button', { class: 'btn primary', onclick: async e => {
-        const btn = e.currentTarget; btn.disabled = true; msg.textContent = '連線到 GitHub…';
-        try { await cloudSetup({ owner: owner.value.trim(), repo: repo.value.trim(), token: token.value.trim() === '••••••••' ? c.token : token.value.trim(), expires: exp.value || null, on: on.checked, pass1: pass1.value, pass2: pass2.value }, msg); }
-        catch (err) { msg.textContent = '⚠️ ' + err.message; }
-        finally { btn.disabled = false; }
-      }, text: c.token ? '儲存' : '開啟雲端備份' }),
-      c.token ? h('button', { class: 'btn', onclick: () => cloudUpload({ force: true, manual: true }), text: '現在上傳' }) : null),
-    c.token ? h('div', { class: 'row-btns', style: { marginTop: '8px' } },
-      h('button', { class: 'btn', onclick: async () => {
-        let pass = null;
-        if (!CLOUD.key) { pass = prompt('輸入雲端密碼'); if (!pass) return; }
-        try { if (await cloudRestore(pass)) closeSheet(); } catch (err) { toast('還原失敗：' + err.message); }
-      }, text: '從雲端還原' }),
-      h('button', { class: 'btn danger', onclick: async () => {
-        if (!confirm('關閉雲端備份並從這支手機刪掉金鑰？GitHub 上已經存的備份不會刪。')) return;
-        await idbDel('cloud:cfg').catch(() => {}); await idbDel('cloud:key').catch(() => {}); CLOUD.cfg = null; CLOUD.key = null; closeSheet(); render({ keep: true }); toast('已關閉雲端備份');
-      }, text: '關閉並刪除金鑰' })) : null,
-    c.conflict ? h('div', { class: 'card', style: { marginTop: '10px' } },
-      h('p', { class: 'note small alert', style: { marginTop: 0 }, text: '雲端的備份在別的地方被改過（可能是另一支手機）。選一個：' }),
-      h('div', { class: 'row-btns' },
-        h('button', { class: 'btn', onclick: async () => { let pass = null; if (!CLOUD.key) { pass = prompt('輸入雲端密碼'); if (!pass) return; } try { if (await cloudRestore(pass)) closeSheet(); } catch (err) { toast(err.message); } }, text: '用雲端的取代這支手機' }),
-        h('button', { class: 'btn', onclick: async () => { const got = await cloudDownload(c).catch(() => null); c.lastSha = got ? got.sha : null; c.conflict = false; await cloudSaveCfg(); await cloudUpload({ force: true, manual: true }); closeSheet(); render({ keep: true }); }, text: '用這支手機的蓋過去' })),
-      h('p', { class: 'note small', style: { marginBottom: 0 }, text: '蓋過去時 GitHub 還是會留著舊版本，需要時可以找回。' })) : null,
-    c.lastAt ? h('p', { class: 'note small', text: cloudStatusText() + (c.lastBytes ? `（${(c.lastBytes / 1048576).toFixed(2)} MB）` : '') }) : null);
-  openSheet('雲端自動備份', body, { tall: true });
-}
-async function cloudSetup(x, msg) {
-  if (!/^[A-Za-z0-9-]{1,39}$/.test(x.owner)) throw new Error('GitHub 帳號格式不對');
-  if (!/^[A-Za-z0-9._-]{1,100}$/.test(x.repo)) throw new Error('repo 名稱格式不對');
-  if (!x.token || x.token.length < 20) throw new Error('請貼上 GitHub 金鑰');
-  const needPass = !(CLOUD.key && CLOUD.cfg && CLOUD.cfg.token);
-  if (needPass) { if (x.pass1.length < 8) throw new Error('雲端密碼至少 8 個字'); if (x.pass1 !== x.pass2) throw new Error('兩次雲端密碼不一樣'); }
-  const cfg = Object.assign({}, CLOUD.cfg || {}, { owner: x.owner, repo: x.repo, token: x.token, expires: x.expires, on: x.on !== false });
-  const info = await gh(cfg, 'GET', '');
-  if (!info.private) throw new Error('這個 repo 是公開的，請改成 Private 再設定');
-  if (info.permissions && info.permissions.push === false) throw new Error('這個帳號不能寫入這個 repo');
-  const changedRepo = !CLOUD.cfg || CLOUD.cfg.owner !== x.owner || CLOUD.cfg.repo !== x.repo;
-  if (changedRepo) { cfg.lastSha = null; cfg.sent = {}; cfg.conflict = false; }
-  let key = needPass || changedRepo ? null : CLOUD.key;
-  if (!key) {
-    if (!x.pass1) throw new Error('換了 repo，請輸入雲端密碼');
-    msg.textContent = '檢查雲端有沒有舊的備份…';
-    const got = await cloudDownload(cfg);
-    if (got) {   // 已經有備份（換手機、重裝）：用同一組密碼，並問要用哪一份
-      const r = await cloudOpen(got.text, x.pass1).catch(e => { if (e.badPass) throw new Error('雲端已經有備份，但雲端密碼跟它的不同'); throw e; });
-      key = r.key; cfg.salt = r.file.kdf.salt; cfg.iter = r.file.kdf.iter; cfg.lastSha = got.sha;
-      CLOUD.cfg = cfg; CLOUD.key = key; await idbSet('cloud:key', key); await cloudSaveCfg();
-      const n = (r.obj.state && r.obj.state.txns || []).length;
-      if (confirm(`雲端已經有 ${new Date(r.file.at).toLocaleString('zh-TW')} 的備份（${n} 筆）。\n按「確定」用雲端的還原這支手機；按「取消」用這支手機的資料蓋過去（GitHub 會留著舊版本）。`)) {
-        closeSheet(); await cloudRestore(x.pass1); return;
-      }
-    } else {
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      key = await cloudDeriveKey(x.pass1, salt, CLOUD_ITER); cfg.salt = b64e(salt); cfg.iter = CLOUD_ITER;
-    }
-  }
-  CLOUD.cfg = cfg; CLOUD.key = key; cfg.lastErr = null; cfg.errShown = false;
-  await idbSet('cloud:key', key); await cloudSaveCfg();
-  msg.textContent = '上傳中…';
-  const ok = await cloudUpload({ force: true });
-  if (!ok) throw new Error(cfg.lastErr || '上傳失敗');
-  closeSheet(); render({ keep: true }); toast('雲端備份已開啟，之後改動會自動上傳');
-}
-
 /* ============ boot ============ */
 $('#fab').addEventListener('click', () => openEditor(null));
 $('#fab').replaceChildren(icon('plus'), h('span', { text: '記一筆' }));
@@ -5264,7 +5213,7 @@ async function boot() {
   render();
   autoQuotes(0);
   setTimeout(checkUpdate, 1500);
-  if (!readOnly) { cloudLoad().then(() => { if (U.tab === 'settings') render({ keep: true }); }); setTimeout(() => dailySnapshot(pre), 3000); }
+  if (!readOnly) { for (const k of ['cloud:cfg', 'cloud:key']) idbDel(k).catch(() => {}); setTimeout(() => dailySnapshot(pre), 3000); }   // 舊版雲端備份留下的 GitHub 金鑰，不留在手機
   if (S.settings.lock) showLock();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').then(reg => {
@@ -5275,7 +5224,7 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, CLOUD, cloudSetup, cloudUpload, cloudRestore, cloudLoad, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, editCloud, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch };
+window.__gongsi = { get S() { return S; }, U, render, cloudSeal, cloudDeriveKey, reminders: () => { reindex(); return reminders(); }, orderGain, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch };
 boot();
 })();
 </script>

@@ -20,9 +20,9 @@ function openEditor(t0, preset = {}) {
   const st = src ? { type: src.type, acc: src.acc, to: src.to, cat: src.cat, note: src.note || '', date: t0 ? t0.date : todayStr() }
     : { type: preset.type || 'expense', acc: preset.acc || null, to: preset.to || null, cat: preset.cat || null, note: preset.note || '', date: preset.date || U.f.day || todayStr() };
   st.scope = src && src.type !== 'transfer' ? scopeOf(src) : (preset.scope || (U.tab === 'home' && U.f.scope === 'biz' ? 'biz' : 'per'));
-  st.rep = 'none'; st.inst = 0;
+  st.rep = preset.fixed ? 'monthly' : 'none'; st.inst = 0; st.remind = false;   // fixed：從「固定收支」頁新增
   st.ven = src ? (src.ven || null) : (preset.ven || null);
-  st.noSettle = !!(src && src.noSettle);
+  st.noSettle = !!(src ? src.noSettle : preset.noSettle);
   st.remindOf = t0 ? (t0.remindOf || null) : (preset.remindOf || null);
   st.inv = t0 ? (t0.inv || null) : (preset.inv || null);
   st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
@@ -135,7 +135,7 @@ function openEditor(t0, preset = {}) {
     amountVal.textContent = '$' + v.toLocaleString('zh-TW', { maximumFractionDigits: 2 });
     amountExpr.textContent = /[+\-×÷]/.test(expr) ? expr : '';
     amountVal.style.color = st.type === 'income' ? 'var(--gain)' : st.type === 'expense' ? 'var(--loss)' : '';
-    saveKey.className = 'save' + (isNew ? ' narrow' : '') + (st.type === 'transfer' ? '' : ' ' + st.scope);
+    saveKey.className = 'save' + (isNew && !preset.fixed ? ' narrow' : '') + (st.type === 'transfer' ? '' : ' ' + st.scope);
   };
   const scroll = h('div', { class: 'ed-scroll' });
   const saveKey = h('button', { class: 'save', onclick: () => commit(false), text: isNew ? '儲存' : '儲存變更' });
@@ -273,7 +273,12 @@ function openEditor(t0, preset = {}) {
   }
   function draw() {
     scroll.replaceChildren();
-    if (isNew) scroll.append(tplRow());
+    if (preset.fixed) scroll.append(h('div', { class: 'dca-box', style: { marginTop: 0 } },
+      seg([['monthly', '每月'], ['weekly', '每週'], ['yearly', '每年']], st.rep, v => { st.rep = v; draw(); }, 'wide'),
+      h('div', { style: { height: '8px' } }),
+      seg([[false, '到期自動記帳'], [true, '只提醒我']], st.remind, v => { st.remind = v; draw(); }, 'wide'),
+      h('p', { class: 'note small', style: { margin: '8px 0 0' }, text: '下面的日期選第一次的日期。' })));
+    else if (isNew) scroll.append(tplRow());
     scroll.append(h('div', { class: 'ed-types' },
       seg([['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']], st.type, v => { st.type = v; st.acc = null; fixDefaults(); draw(); }, 'wide'),
       st.type !== 'transfer' ? seg([['per', '個人', 'per'], ['biz', '工作室', 'biz']], st.scope, v => { st.scope = v; st.acc = null; fixDefaults(); draw(); }, 'wide scope') : null));
@@ -319,8 +324,8 @@ function openEditor(t0, preset = {}) {
     }
     if (dcaBox) scroll.append(dcaBox);
     if (usBox) scroll.append(usBox);
-    scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
-    if (isNew) {
+    if (!preset.fixed) scroll.append(h('div', { class: 'lbl', text: `憑證照片（${photos.length}/9）` }), photoStrip(), photoInput);
+    if (isNew && !preset.fixed) {
       if (st.type !== 'expense' || refund) st.inst = 0;
       const repSel = h('select', { disabled: st.inst > 1 ? true : null, onchange: e => { st.rep = e.target.value; } }, Object.entries(FREQ).map(([k, v]) => h('option', { value: k, selected: st.rep === k ? true : null, text: v })));
       const repField = h('label', { class: 'field' }, h('span', { text: st.type === 'expense' && !refund ? '重複（固定收支）' : '重複（固定收支，到期自動記）' }), repSel);
@@ -350,7 +355,7 @@ function openEditor(t0, preset = {}) {
     else { const last = expr.split(/[+\-×÷]/).pop(); if (last === '0') expr = expr.slice(0, -1); if (last.replace('.', '').length < 10) expr += c; }
     updateAmount();
   };
-  const againKey = isNew ? h('button', { class: 'again', type: 'button', 'aria-label': '儲存並再記一筆', onclick: () => commit(true) }, h('span', { text: '＋' }), h('small', { text: '再記一筆' })) : null;
+  const againKey = isNew && !preset.fixed ? h('button', { class: 'again', type: 'button', 'aria-label': '儲存並再記一筆', onclick: () => commit(true) }, h('span', { text: '＋' }), h('small', { text: '再記一筆' })) : null;
   const keypad = h('div', { class: 'keypad' },
     accBtn, dateBtn, sugg, kpNote,
     ['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '−', '.', '0', '×', '÷'].map(c => key(c, () => press(c), '+−×÷⌫'.includes(c) ? 'op' : '')),
@@ -371,6 +376,12 @@ function openEditor(t0, preset = {}) {
     if (t0 && t0.inst) t.inst = t0.inst;
     if (t0 && t0.orders) t.orders = t0.orders;
     if (t0 && t0.order) t.order = t0.order;
+    if (preset.fixed && (st.remind || t.date > todayStr())) {   // 還沒到第一次，或只提醒：先不記帳，只存固定收支
+      const day = +t.date.slice(8), r = { id: uid(), type: t.type, amount: t.amount, acc: t.acc, to: t.to, cat: t.cat, note: t.note, freq: st.rep, day, next: t.date, end: null, active: true };
+      if (st.remind) r.remind = true; if (t.noSettle) r.noSettle = true; if (t.line) r.line = t.line; if (t.ven) r.ven = t.ven;
+      S.recurring.push(r); delPhotos(added); committed = true; save(); requestPersist(); closeSheet(); render({ keep: true });
+      return toast(`已新增，${md(r.next)} ${st.remind ? '開始提醒' : '第一次自動記帳'}`);
+    }
     let instR = null;
     if (isNew && st.inst > 1 && t.type === 'expense' && t.amount > 0) {
       const n = st.inst, pl = instPlan(t.amount, n);
@@ -402,7 +413,7 @@ function openEditor(t0, preset = {}) {
     if (isNew && st.rep !== 'none' && !instR) {
       const day = +t.date.slice(8);
       const r = { id: uid(), type: t.type, amount: t.amount, acc: t.acc, to: t.to, cat: t.cat, note: t.note, freq: st.rep, day, next: nextDate(t.date, st.rep, day), end: null, active: true };
-      if (t.line) r.line = t.line; if (t.ven) r.ven = t.ven;
+      if (t.line) r.line = t.line; if (t.ven) r.ven = t.ven; if (t.noSettle) r.noSettle = true;
       S.recurring.push(r); t.rec = r.id;
     }
     delPhotos(removed);
@@ -424,6 +435,6 @@ function openEditor(t0, preset = {}) {
   const reveal = () => scroll.querySelectorAll('.accs').forEach(box => { const on = box.querySelector('.chip.on'); if (on) box.scrollLeft = Math.max(0, on.offsetLeft - 12); });
   const _draw = draw; draw = () => { _draw(); requestAnimationFrame(reveal); };
   requestAnimationFrame(reveal);
-  openSheet(isNew ? (copy ? '複製一筆' : '記一筆') : '編輯記錄', root, { tall: true, full: true, raw: true, onClose: () => { if (!committed) delPhotos(added); } });
+  openSheet(preset.fixed ? '新增固定收支' : isNew ? (copy ? '複製一筆' : '記一筆') : '編輯記錄', root, { tall: true, full: true, raw: true, onClose: () => { if (!committed) delPhotos(added); } });
 }
 

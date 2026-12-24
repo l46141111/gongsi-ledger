@@ -57,7 +57,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 | --- | --- | --- |
 | 企劃（計算規則、匯入） | `src/logic/` | `src/logic/CLAUDE.md` |
 | 文字與介面 | `src/ui/` `src/shell/` `src/styles/` `src/art/` | `src/ui/CLAUDE.md` |
-| 技術（存檔、備份、鎖、雲端） | `src/core/` | `src/core/CLAUDE.md` |
+| 技術（存檔、備份、鎖） | `src/core/` | `src/core/CLAUDE.md` |
 
 ## 發布：push 到 main 就等於更新她手機上的 App
 
@@ -74,7 +74,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 - 手機一時讀不到資料時，App 會先停止存檔，**絕對不能把空白的資料蓋上去**。
 - 備份檔包含憑證照片。改資料格式時要寫升級程式，並且測試舊的備份檔還原得回來。
 - 匯入、修正檔、刪除都要能復原。
-- 資料**不能上傳到任何伺服器**，唯一的例外是她自己開啟的「雲端自動備份」：用她的雲端密碼加密（PBKDF2 + AES-GCM）後，傳到**她自己的 GitHub 私人 repo**。金鑰（token）和雲端密碼只存在手機的 IndexedDB（`cloud:cfg`、`cloud:key`），不能放進備份檔、快照或任何 repo。（iCloud 不能用：網頁 App 不能自動寫入。）
+- 資料**不能上傳到任何伺服器**，沒有例外。GitHub 雲端備份在 2.14.0 拿掉了（Wei 2026/12/25 說不想備份到 GitHub），不要再加回來或建議她開。備份靠她按「備份到 iPhone」存進「檔案」或 iCloud（網頁 App 不能自動寫入 iCloud）。
 - 這個 repo 是 public 的，**README、註解、測試都不能寫她真實的金額、帳戶或帳目**，舉例一律用編的數字。
 - 手機快照存在 IndexedDB 的 `snap:*`，會動到大量資料的操作之前先呼叫 `snapshot()`。
 

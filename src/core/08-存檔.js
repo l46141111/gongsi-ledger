@@ -57,7 +57,7 @@ function viewPhoto(id) {
   document.body.append(box);
 }
 let saveT = null, chain = Promise.resolve(), readOnly = false, mirrorWarned = false;
-function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); if (CLOUD.ready) cloudSchedule(); }
+function save() { if (readOnly) return; clearTimeout(saveT); saveT = setTimeout(flush, 150); }
 /* 每次存檔都先同步寫一份到 localStorage（App 被滑掉也來得及），再寫 IndexedDB；打開時用比較新的那份 */
 function flush() {
   clearTimeout(saveT); saveT = null;
@@ -67,7 +67,7 @@ function flush() {
   let mirrored = false;
   try { localStorage.setItem('gongsi-state', snap); mirrored = true; } catch (_) { try { localStorage.removeItem('gongsi-state'); } catch (__) {} }
   if (mirrored) mirrorWarned = false;
-  else if (!mirrorWarned) { mirrorWarned = true; toast('資料太大，手機只存得下一份（記帳照常）。請到「設定 → 備份」匯出備份檔'); }
+  else if (!mirrorWarned) { mirrorWarned = true; toast('資料太大，手機只存得下一份（記帳照常）。請到「更多 → 備份與還原」匯出備份檔'); }
   chain = chain.then(() => idbSet('state', snap)).catch(e => {
     console.error(e); if (!mirrored) toast('儲存失敗：' + (e && e.message || e) + '，請先匯出備份');
   });
@@ -75,7 +75,6 @@ function flush() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && saveT) flush();
-  if (document.visibilityState === 'hidden' && CLOUD.ready && cloudOn() && (S.savedAt || 0) > (CLOUD.cfg.lastSaved || 0)) cloudUpload();   // 切到背景：馬上上傳
   if (document.visibilityState === 'visible' && S) { reindex(); if (runRecurring() + runAnnual()) render({ keep: true }); autoQuotes(5); checkUpdate(); }
 });
 /* 有新版本時在畫面上方出現「更新」按鈕（不用把 App 整個關掉） */

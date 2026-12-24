@@ -6,12 +6,23 @@ async function shareOrDownload(blob, name) {
       await navigator.share({ files: [file], title: name });
       return true;
     }
-  } catch (e) { if (e && e.name === 'AbortError') return false; }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return false;
+    if (e && e.name === 'NotAllowedError' && !$('#lock')) return shareAgain(blob, name);   // 照片多、準備太久，iPhone 要再按一次才肯打開分享
+  }
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return true;
 }
+const shareAgain = (blob, name) => new Promise(res => {
+  let done = false; const end = v => { if (!done) { done = true; res(v); } };
+  openSheet('檔案準備好了', h('div', {},
+    h('p', { class: 'note', style: { marginTop: 0 }, text: '按下面的按鈕，選「儲存到檔案」。' }),
+    h('button', { class: 'btn primary block', onclick: async () => {
+      try { await navigator.share({ files: [new File([blob], name, { type: blob.type })], title: name }); end(true); closeSheet(); } catch (e) { if (!e || e.name !== 'AbortError') toast('沒有存成功，再按一次'); }
+    }, text: '存檔案' })), { onClose: () => end(false) });
+});
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
 /* 整份資料加照片，備份檔的內容 */
 async function backupObj() {
@@ -39,7 +50,7 @@ async function openLocked(f, pin) {
 async function exportBackup() {
   const data = JSON.stringify(await backupObj());
   const ok = await shareOrDownload(new Blob([data], { type: 'application/json' }), `公私分明備份-${todayStr().replace(/-/g, '')}.json`);
-  if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份檔已產生（${(data.length / 1048576).toFixed(1)} MB），請存到「檔案」或雲端硬碟`); }
+  if (ok) { S.settings.lastBackup = Date.now(); save(); render({ keep: true }); toast(`備份好了（${S.txns.length} 筆記錄）`); }
 }
 const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function exportTxCSV(list, name) {
@@ -131,9 +142,11 @@ async function restoreFrom(j) {
   const next = keepLock(migrate(JSON.parse(JSON.stringify(st))));   // 先確定讀得懂，才動目前的資料
   await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
   let miss = 0;
-  for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (_) { miss++; } }
+  for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (e) { console.warn(e); } }
   photoURLs.clear();
-  S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，${miss} 張照片讀不到` : '已還原（之前的資料留在「手機裡的自動快照」）');
+  const have = new Set((await idbKeys()).map(String));
+  miss = new Set(next.txns.flatMap(t => t.photos || []).filter(id => !have.has('img:' + id))).size;
+  S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，有 ${miss} 張憑證照片不在備份裡` : '已還原（之前的資料留在「手機裡的自動快照」）');
 }
 function viewBackup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
@@ -142,6 +155,10 @@ function viewBackup() {
       const j = JSON.parse(await f.text());
       if (j && j.kind === 'fix') return importFix(j);          // 選到修正檔或加入項目的檔案：直接用對的方式讀，不動現有資料
       if (j && j.kind === 'add') return importAdditions(j);
+      if (j && j.kind === 'cloud') {   // 舊版存在 GitHub 的加密備份
+        const pass = prompt('這是以前的雲端備份，輸入當時設的雲端密碼'); if (!pass) return;
+        const got = await cloudOpen(JSON.stringify(j), pass); return await restoreFrom({ state: got.obj.state, exported: j.at });
+      }
       if (j && j.kind === 'locked') return askPin('輸入這份備份的密碼', async pin => { try { await restoreFrom(await openLocked(j, pin)); } catch (err) { toast('還原失敗：' + err.message); } });
       await restoreFrom(j);
     } catch (err) { toast('還原失敗：' + err.message); }
@@ -154,16 +171,16 @@ function viewBackup() {
   snapCard().then(c => snapBox.replaceChildren(c)).catch(() => {});
   return h('div', { class: 'stack' },
     h('section', { class: 'card' },
-      h('h2', { text: '雲端自動備份' }),
-      h('p', { class: 'note', text: cloudStatusText() }),
-      h('button', { class: 'btn primary block', onclick: editCloud, text: CLOUD.cfg && CLOUD.cfg.token ? '☁️ 雲端備份設定' : '☁️ 開啟雲端自動備份' })),
+      h('h2', { text: '備份' }),
+      h('p', { class: 'note', text: S.settings.lastBackup ? `上次備份：${new Date(S.settings.lastBackup).toLocaleDateString('zh-TW')}` : '還沒有備份過。' }),
+      h('button', { class: 'btn primary block', onclick: exportBackup, text: '💾 備份到 iPhone' }),
+      h('ol', { class: 'steps' },
+        h('li', { text: '按上面的按鈕，選「儲存到檔案」。' }),
+        h('li', { text: '選 iCloud 雲碟，按「儲存」。手機壞了或換手機，檔案都還在。' })),
+      h('p', { class: 'note small', style: { marginBottom: 0 }, text: '全部記錄和憑證照片都在裡面。隔 14 天沒備份，記帳本會提醒你。檔案沒有上鎖，不要傳給別人。' })),
     h('section', { class: 'card' },
-      h('h2', { text: '備份檔' }),
-      h('p', { class: 'note', text: '把全部資料（含憑證照片）存成一個檔案，可以存到 iCloud 雲碟或 Google 雲端硬碟。換手機時在新手機用「還原」匯回來。' }),
-      h('button', { class: 'btn block', onclick: exportBackup, text: '💾 匯出備份檔' })),
-    h('section', { class: 'card' },
-      h('h2', { text: '還原' }),
-      h('p', { class: 'note', text: '選擇之前匯出的 .json 備份檔，會取代目前的全部資料。' }),
+      h('h2', { text: '換手機、把帳拿回來' }),
+      h('p', { class: 'note', text: '選之前存的備份檔。會換成備份檔裡的帳，現在的帳會先留一份快照。' }),
       h('button', { class: 'btn block', onclick: () => restore.click(), text: '📂 從備份檔還原' }), restore),
     snapBox,
     h('section', { class: 'card' },
@@ -181,7 +198,7 @@ function viewBackup() {
         if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定。清除前會在「手機裡的自動快照」留一份，要連快照一起刪，到快照清單按刪除。確定？')) return;
         if (!confirm('再確認一次：真的要全部清除？')) return;
         await snapshot('清除全部資料前');
-        await idbClearExcept(['snap:', 'cloud:']); photoURLs.clear();
+        await idbClearExcept(['snap:']); photoURLs.clear();
         S = defaultState(); await flush(); U.page = null; U.tab = 'home'; render(); toast('已清除');
       }, text: '清除全部資料' })));
 }
