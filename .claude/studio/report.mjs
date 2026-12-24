@@ -47,17 +47,19 @@ export const clip = (s, n = 70) => { s = (s || '').replace(/\*\*/g, '').replace(
 // 沒有「部門」欄的清單（遠古水族箱）用段落標題分部門
 const deptOf = s => /玩法|收入|晶洞|閘門/.test(s) ? '企劃' : /美術/.test(s) ? '美術' : /文字|介面|劇情/.test(s) ? '文字' : /真實|考據/.test(s) ? '考據' : /技術|存檔/.test(s) ? '技術' : /發布|上架/.test(s) ? '發布' : '未分類';
 
-function readFeedback(md, DEPTS) {
+// G：6 個大組；own：這個專案自己的部門。清單裡寫大組名稱的，算進這個專案負責那一塊的部門
+function readFeedback(md, G, own) {
+  const names = new Set([...own.map(d => d.id), ...G]), home = n => (own.find(d => d.id === n) || own.find(d => d.group === n) || { id: n }).id;
   const res = { exists: md !== null, items: [], gates: [], unclear: [] };
   if (!res.exists) return res;
   for (const t of tables(md)) {
-    const iS = col(t.header, /狀態/), iW = col(t.header, /Wei|說的|回饋|內容/), iD = col(t.header, /部門/), iDate = col(t.header, /日期|版本/);
+    const iS = col(t.header, /狀態/), iW = col(t.header, /Wei|說的|回饋|內容/), iD = col(t.header, /部門|類別/), iDate = col(t.header, /日期|版本/);
     const iSys = col(t.header, /系統/), iGate = col(t.header, /關卡|關/);
     if (iS >= 0 && iW >= 0) {
       for (const r of t.rows) {
         const status = normStatus(r[iS]);
         if (!status || !r[iW] || /^（.*建立/.test(r[iDate] || '')) continue;
-        res.items.push({ date: r[iDate] || '', text: r[iW], status, dept: (iD >= 0 && DEPTS.includes(r[iD])) ? r[iD] : deptOf(t.section), how: r[col(t.header, /處理/)] || '' });
+        res.items.push({ date: r[iDate] || '', text: r[iW], status, dept: home((iD >= 0 && names.has(r[iD])) ? r[iD] : deptOf(t.section)), how: r[col(t.header, /處理/)] || '' });
       }
     } else if (iSys >= 0 && iGate >= 0) {
       for (const r of t.rows) if (r[iSys] && !/待填/.test(r[iSys])) res.gates.push({ system: r[iSys], gate: r[iGate] || '', note: r[col(t.header, /備註/)] || '' });
@@ -65,7 +67,7 @@ function readFeedback(md, DEPTS) {
   }
   // 「待決定」段落用條列寫的題目（退潮之城）
   const q = md.match(/##[^\n]*待決定[^\n]*\n([\s\S]*?)(\n## |\s*$)/);
-  if (q) for (const l of q[1].split(/\r?\n/)) if (/^\s*(-|\d+\.)\s+\*\*/.test(l)) res.items.push({ date: '', text: l.replace(/^\s*(-|\d+\.)\s+/, ''), status: '待決定', dept: '企劃', how: '' });
+  if (q) for (const l of q[1].split(/\r?\n/)) if (/^\s*(-|\d+\.)\s+\*\*/.test(l)) res.items.push({ date: '', text: l.replace(/^\s*(-|\d+\.)\s+/, ''), status: '待決定', dept: home('企劃'), how: '' });
   // 「狀態不明」段落：搬家時留下、還沒跟 Wei 對過的項目
   const m = md.match(/##[^\n]*狀態不明[^\n]*\n([\s\S]*?)(\n## |\s*$)/);
   if (m) res.unclear = m[1].split(/\r?\n/).filter(l => /^\s*-\s+/.test(l)).map(l => l.replace(/^\s*-\s+/, ''));
@@ -112,14 +114,17 @@ const asker = (p, list) => (kind, text, extra = {}) => list.push({ key: key(p.id
 
 /* 一個專案：回傳 { project, need } */
 export function projectReport(p, dir, { owner, departments, merged = false }) {
-  const DEPTS = departments, today = new Date(), needWei = [], ask0 = asker(p, needWei), ask = (_, ...a) => ask0(...a);
+  const G = departments, own = p.departments || [], groupOf = d => (own.find(o => o.id === d) || { group: d }).group, today = new Date(), needWei = [], ask0 = asker(p, needWei), ask = (_, ...a) => ask0(...a);
   const r = { ...p, found: fs.existsSync(dir), flags: [] };
   if (!r.found) { r.flags.push({ level: 'warn', text: `電腦上找不到資料夾 ${p.id}：先跑 sync-all.ps1` }); return { project: r, need: [] }; }
-  const fb = readFeedback(feedback(dir, p.base, merged), DEPTS);
+  const fb = readFeedback(feedback(dir, p.base, merged), G, own);
   r.feedback = fb;
   r.counts = Object.fromEntries(STATUSES.map(s => [s, fb.items.filter(i => i.status === s).length]));
   r.counts['待對'] = fb.unclear.length;
-  r.byDept = Object.fromEntries([...DEPTS, '未分類'].map(d => [d, Object.fromEntries(['沒做', '做了・等你玩', '待決定'].map(s => [s, fb.items.filter(i => i.dept === d && i.status === s).length]))]));
+  // byDept：這個專案自己的部門；byGroup：換算成 6 個大組，大地圖把全部專案加總時用
+  const count = (keys, of) => Object.fromEntries([...new Set(keys)].map(k => [k, Object.fromEntries(['沒做', '做了・等你玩', '待決定'].map(s => [s, fb.items.filter(i => of(i.dept) === k && i.status === s).length]))]));
+  r.byDept = count([...(own.length ? own.map(d => d.id) : G), ...fb.items.map(i => i.dept), '未分類'], d => d);
+  r.byGroup = count([...G, '未分類'], groupOf);
   // git
   const last = git(dir, 'log', '-1', '--format=%ad|%s', '--date=short');
   if (last) { const [d, ...s] = last.split('|'); r.lastCommit = { date: d, subject: s.join('|') }; r.daysSince = Math.round((today - new Date(d)) / 86400000); }
@@ -155,11 +160,11 @@ export function projectReport(p, dir, { owner, departments, merged = false }) {
   if (r.claudeLines > 200) r.flags.push({ level: 'info', text: `CLAUDE.md ${r.claudeLines} 行，超過建議的 200 行` });
   if (!p.deploy) r.flags.push({ level: 'info', text: '還沒有放置地點，手機上不能用' });
   if (fb.unclear.length) r.flags.push({ level: 'info', text: `${fb.unclear.length} 項搬家時狀態不明，要跟你對一次` });
-  if (fb.items.some(i => i.dept === '未分類')) r.flags.push({ level: 'info', text: 'FEEDBACK.md 還沒有「部門」欄' });
+  if (fb.items.some(i => i.dept === '未分類')) r.flags.push({ level: 'info', text: 'FEEDBACK.md 有幾列沒寫是哪個部門' });
   p = r;
   for (const f of p.flags.filter(f => f.level === 'danger')) ask(p, '緊急', f.text, { options: [{ t: '請 Claude 去修', best: true }, { t: '先不管' }] });
   if (p.pending) ask(p, '可以發佈', '有做好、還沒上線的改動，要發佈嗎？', { ctx: '先玩過或用過再決定。發佈之後，所有人看到的就是新版。', options: [{ t: '可以發佈' }, { t: '先不要' }] });
-  for (const i of p.feedback.items.filter(i => i.status === '待決定')) { const q = quiz(i); ask(p, '待決定', q.text, { dept: i.dept, ctx: q.ctx, options: q.options }); }
+  for (const i of p.feedback.items.filter(i => i.status === '待決定')) { const q = quiz(i); ask(p, '待決定', q.text, { dept: i.dept, group: groupOf(i.dept), ctx: q.ctx, options: q.options }); }
   const made = p.feedback.items.filter(i => i.status === '做了・等你玩');
   if (made.length) ask(p, '等你玩', `做好了 ${made.length} 件，${p.type === 'game' ? '玩' : '用'}起來怎麼樣？`, { list: made.map(i => clip(i.text, 120)), options: PLAY.map(t => ({ t, more: MORE.test(t) })) });
   for (const u of p.feedback.unclear) ask(p, '待對', u, { ctx: '搬家時不確定做到了沒有。', options: CHECK.map(t => ({ t })) });
@@ -179,7 +184,7 @@ export function hubReport(hub, dir) {
 }
 
 /* 大地圖只需要數字和題目，整份清單不用傳 */
-export const slim = ({ ci, feedback, setup, visibility, goal, branch, uncommitted, unpushed, ...p }) => ({ ...p, flags: p.flags.filter(f => !/還沒 commit|還沒推上/.test(f.text) && !(f.level === 'info' && /部門分支/.test(f.text))), feedback: { gates: feedback?.gates || [] } });   // 只跟這台電腦有關的不報
+export const slim = ({ ci, feedback, setup, visibility, goal, branch, uncommitted, unpushed, director, helpers, example, ...p }) => ({ ...p, flags: p.flags.filter(f => !/還沒 commit|還沒推上/.test(f.text) && !(f.level === 'info' && /部門分支/.test(f.text))), feedback: { gates: feedback?.gates || [] } });   // 只跟這台電腦有關的不報
 
 /* ---------- 自動回報（hook） ---------- */
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -195,7 +200,7 @@ function main(HERE, dir, mode) {
   if (mode === '--stop' && last.quick === quick()) return;                              // 什麼都沒動：不連網，馬上結束
   if (mode === '--stop' || mode === '--now') { try { execFileSync('git', ['-C', dir, 'fetch', '-q', 'origin', cfg.base], { stdio: 'ignore', timeout: 15000 }); } catch { /* 沒網路就用手上的 */ } }
   const at = new Date().toISOString();
-  const doc = me.type === 'hub' ? { id: me.id, name: me.name, at, ...hubReport(me, dir) } : (({ project, need }) => ({ id: me.id, name: me.name, at, project: slim(project), need }))(projectReport({ ...me, base: cfg.base, publish: cfg.publish }, dir, { owner: cfg.owner, departments: cfg.departments, merged: true }));
+  const doc = me.type === 'hub' ? { id: me.id, name: me.name, at, ...hubReport(me, dir) } : (({ project, need }) => ({ id: me.id, name: me.name, at, project: slim(project), need }))(projectReport({ ...me, base: cfg.base, publish: cfg.publish }, dir, { owner: cfg.owner, departments: cfg.groups, merged: true }));
   const { at: _, ...same } = doc; if (same.project) same.project = { ...same.project, daysSince: 0, commits14: 0 };
   const now = createHash('sha1').update(JSON.stringify(same)).digest('hex');
   if (mode === '--print') { console.log(JSON.stringify(doc, null, 1)); return; }

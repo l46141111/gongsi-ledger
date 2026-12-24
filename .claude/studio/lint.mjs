@@ -21,6 +21,13 @@ for (const f of files) {
   if (f.endsWith('.py')) py.push(f);
   if (/(^|\/)FEEDBACK\.md$/.test(f)) for (const l of t.split('\n')) if (/^\|/.test(l) && /\|\s*待決定[^|]*\|/.test(l) && !/選項：[^｜|]+｜/.test(l)) bad.push(`FEEDBACK.md：「待決定」的這一列沒有選項，總部的大地圖變不成按鈕。處理欄最後加上「問：…？選項：甲（建議）｜乙」：${l.slice(0, 60)}…`);
 }
+// 每個部門都要有自己的規矩，而且根目錄 CLAUDE.md 的「部門」要列得到；少了就派不出去
+const conf = '.claude/studio/config.json';
+if (fs.existsSync(conf)) for (const d of JSON.parse(fs.readFileSync(conf, 'utf8')).me?.departments || []) {
+  const f = `.claude/agents/${d.id}.md`, t = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  if (!new RegExp(`^---\\nname: ${d.id}\\ndescription: .+\\n`).test(t.replace(/\r\n/g, '\n'))) bad.push(`${f}：每個部門都要有這一份，開頭寫 name 和 description`);
+  if (!new RegExp(`^\\| (\\*\\*)?${d.id}(\\*\\*)? \\|`, 'm').test(fs.readFileSync('CLAUDE.md', 'utf8'))) bad.push(`CLAUDE.md 的「部門」少了「${d.id}」`);
+}
 const PY = ['python3', 'py', 'python'].find(c => spawnSync(c, ['--version'], { stdio: 'ignore' }).status === 0);
 if (py.length && PY) {
   const r = spawnSync(PY, ['-c', 'import ast,sys\nfor f in sys.argv[1:]:\n  try: ast.parse(open(f,encoding="utf-8-sig").read())\n  except SyntaxError as e: print(f"{f}：第 {e.lineno} 行 {e.msg}")', ...py], { encoding: 'utf8' });
