@@ -4,7 +4,7 @@
 //   每個專案的 Claude Code 用 hook 跑它（不用排程）：
 //     --start  開工時記下現在的樣子
 //     --stop   每一輪做完時比一次；有變才請 Claude 把報告檔寫進大地圖的資料庫，沒變就安靜結束
-//     --now    不管有沒有變都做一份報告檔，印出要寫到哪裡（在總部一次處理好幾個專案時用）
+//     --now    收工（/wrap）時用：不管有沒有變都做一份報告檔，印出要寫到哪裡。Projects 和部分雲端對話不跑 hooks，靠的是這個；跑過之後 --stop 不會再重複回報
 // 只讀檔案和 git 紀錄，不改專案。報告檔由工具直接上傳，內容不經過對話，幾乎不花額度。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -203,8 +203,7 @@ function main(HERE, dir, mode) {
   if (mode !== '--now' && (mode === '--start' || last.hash === now)) return;
   fs.writeFileSync(file, JSON.stringify(doc));
   const id = `${me.id}.${Date.now().toString(36)}`;
-  if (mode === '--now') { console.log(`reports/${id}  ${file}`); return; }
-  console.log(JSON.stringify({ decision: 'block', reason: `【自動回報總部】這個專案的進度有變，把報告寫進大地圖一次就好，寫完直接結束，不用跟 Wei 說。
-用 Artifact 工具：action "write_db"、db_op "set"、url "${cfg.map}"、collection "reports"、doc_id "${id}"、file_path "${file.split(path.sep).join('/')}"。
-沒有 Artifact 工具就用 claude-artifacts 的 db_write_files：slug "${cfg.map}"，files [{op:"set", path:"reports/${id}", file_path 同上}]。兩個都沒有，或寫入失敗，就跳過，不要重試，也不要改用別的方法。` }));
+  const how = `用 Artifact 工具：action "write_db"、db_op "set"、url "${cfg.map}"、collection "reports"、doc_id "${id}"、file_path "${file.split(path.sep).join('/')}"。
+沒有 Artifact 工具就用 claude-artifacts 的 db_write_files：slug "${cfg.map}"，files [{op:"set", path:"reports/${id}", file_path 同上}]。兩個都沒有，或寫入失敗，就跳過，不要重試，也不要改用別的方法。`;
+  console.log(mode === '--now' ? how : JSON.stringify({ decision: 'block', reason: `【自動回報總部】這個專案的進度有變，把報告寫進大地圖一次就好，寫完直接結束，不用跟 Wei 說。\n${how}` }));
 }
