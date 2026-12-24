@@ -44,4 +44,4 @@ async def main():
         await b.close()
     for k, v in sorted(bad.items(), key=lambda x: -x[1])[:10]: print(f'✗ {v} 次　{k}')
     print('✓ 沒有程式錯誤' if not bad else f'共 {len(bad)} 種問題'); sys.exit(1 if bad else 0)
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())
