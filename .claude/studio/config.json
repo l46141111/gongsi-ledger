@@ -4,7 +4,7 @@
   "publish": true,
   "owner": "l46141111",
   "map": "https://claude.ai/artifact/24n1EJ5CXckKfatFpyLonZ",
-  "departments": [
+  "groups": [
     "企劃",
     "美術",
     "文字",
@@ -17,7 +17,8 @@
     "name": "公私分明記帳",
     "type": "tool",
     "play": "https://l46141111.github.io/gongsi-ledger/",
-    "deploy": "GitHub Pages"
+    "deploy": "GitHub Pages",
+    "departments": []
   },
   "setup": [
     "python -m pip install -q --break-system-packages playwright"
@@ -34,8 +35,6 @@
     "python tools/test_upgrade.py"
   ],
   "files": [
-    ".claude/agents/doc-keeper.md",
-    ".claude/agents/fact-checker.md",
     ".claude/agents/qa-tester.md",
     ".claude/agents/release-checker.md",
     ".claude/hooks/auto-build.mjs",
@@ -49,6 +48,7 @@
     ".claude/studio/breakit.py",
     ".claude/studio/integrate.mjs",
     ".claude/studio/lint.mjs",
+    ".claude/studio/project-instructions.md",
     ".claude/studio/report.mjs",
     ".claude/studio/smoke.py",
     ".github/workflows/studio.yml",
