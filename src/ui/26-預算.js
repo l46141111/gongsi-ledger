@@ -84,7 +84,7 @@ function editGoal(g) {
 /* ----- recurring ----- */
 function viewRecurring() {
   const wrap = h('div', { class: 'stack' });
-  if (!S.recurring.length) wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有固定收支。記帳時在「重複」選每月／每週／每年，例如房租、電信費、訂閱。到期那天打開 App 會自動記入。' })));
+  if (!S.recurring.length) wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '房租、電信費、訂閱這類固定要付或會收到的錢，設一次就好。可以選到期自動記帳，或只提醒你。' })));
   else wrap.append(h('div', { class: 'list' }, S.recurring.map(r => {
     const c = catMap.get(r.cat);
     return h('button', { class: 'li', onclick: () => editRecurring(r) },
@@ -92,10 +92,10 @@ function viewRecurring() {
       h('span', { class: 'grow' },
         h('div', { text: r.inst ? `${r.note || (c ? c.name : '分期')} 分 ${r.inst.n} 期，每期 ${money(r.amount)}` : `${r.type === 'transfer' ? '轉帳' : (c ? c.name : '?')} ${money(r.amount)}${r.note ? '，' + r.note : ''}` }),
         r.inst ? h('div', { class: 'small muted', text: r.active ? `分期 ${Math.min(r.inst.k, r.inst.n + 1) - 1}/${r.inst.n} 已記，還有 ${r.inst.n - r.inst.k + 1} 期 ${money(r.amount * (r.inst.n - r.inst.k + 1))}，${accName(r.acc)}` : `分期 ${r.inst.n} 期已記完，總額 ${money(r.inst.total)}` }) :
-        h('div', { class: 'small muted', text: `${FREQ[r.freq]}${r.remind ? '・只提醒' : ''}，${r.active ? '下次 ' + r.next + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
+        h('div', { class: 'small muted', text: `${FREQ[r.freq]}${r.remind ? '・只提醒' : ''}，${r.active ? '下次 ' + (r.next.slice(0, 4) === todayStr().slice(0, 4) ? '' : r.next.slice(0, 4) + '/') + md(r.next) + (r.end ? `，到 ${r.end.slice(0, 7).replace('-', '/')}` : '') : '已結束或暫停'}，${r.type === 'transfer' ? '' : SCOPE[c ? c.scope : 'per'] + '，'}${accName(r.acc)}` })),
       h('span', { class: 'chev', text: '›' }));
   })));
-  wrap.append(h('button', { class: 'btn block primary', onclick: () => { openEditor(null); toast('記帳時把「重複」選成每月／每週／每年'); }, text: '＋ 新增固定收支' }));
+  wrap.append(h('button', { class: 'btn block primary', onclick: () => openEditor(null, { fixed: true }), text: '＋ 新增固定收支' }));
   return wrap;
 }
 /* ============ 訂單：卡拍拍、賣貨便… 出貨到撥款，撥款才記收入 ============ */
@@ -103,13 +103,28 @@ const ORDER_ST = { todo: '待出貨', sent: '已出貨', got: '已取貨', done:
 const catIdByName = name => { const c = S.categories.find(x => x.scope === 'biz' && x.kind === 'income' && x.name === name && !x.archived); return c ? c.id : null; };
 const isMyship = o => catName(o.cat) === '賣貨便';
 const orderPaidTxn = o => o.paidTxn ? S.txns.find(t => t.id === o.paidTxn) || null : null;
-const orderState = o => o.status === 'cancel' ? 'cancel' : orderPaidTxn(o) ? 'done' : (o.status === 'done' ? 'got' : o.status || 'todo');
+const orderState = o => o.status === 'cancel' ? 'cancel' : orderPaidTxn(o) || o.settled ? 'done' : (o.status === 'done' ? 'got' : o.status || 'todo');
+/* 這張單賺多少：進帳扣掉成本和退款。成本只用來算這個，不會另外記支出 */
+const orderGain = o => r2(orderNet(o) - (+o.cost || 0) - (o.refunds || []).reduce((s, id) => { const t = S.txns.find(t => t.id === id); return s + (t ? t.amount : 0); }, 0));
 const orderNet = o => r2((+o.price || 0) - (+o.ship || 0) - (+o.fee || 0));
 /* 賣貨便：週一到週三取貨 → 隔週一撥款；週四到週日取貨 → 隔週三撥款（遇假日順延，所以只是預計） */
 function orderPayDate(o) {
   if (!isMyship(o) || !o.gotAt) return null;
   const dow = new Date(o.gotAt + 'T00:00:00').getDay(), mon = addDays(o.gotAt, -((dow + 6) % 7)), next = addDays(mon, 7);
   return dow >= 1 && dow <= 3 ? next : addDays(next, 2);
+}
+/* 一次改幾張訂單的狀態，按錯可以復原 */
+function ordersTo(list, k, msg, lost = []) {   // lost：沒取貨的運費，這次一起結掉
+  const prev = new Map(list.concat(lost).map(o => [o.id, JSON.stringify(o)]));
+  for (const o of list) {
+    if (k === 'done') { o.settled = true; if (!o.gotAt) o.gotAt = todayStr(); o.status = 'got'; continue; }
+    o.status = k;
+    if (!o.sentAt) o.sentAt = todayStr();
+    if (k === 'got' && !o.gotAt) o.gotAt = todayStr();
+  }
+  for (const o of lost) o.shipLostPaid = 'settled';
+  save(); render({ keep: true });
+  toastAction(msg, '復原', () => { S.orders = S.orders.map(o => prev.has(o.id) ? JSON.parse(prev.get(o.id)) : o); save(); render({ keep: true }); toast('已復原'); }, 10000);
 }
 const orderTitle = o => [o.buyer, o.item].filter(Boolean).join('・') || '（沒填買家）';
 function viewOrders() {
@@ -122,11 +137,13 @@ function viewOrders() {
     h('button', { class: 'btn', onclick: () => openPayout(null), text: '💰 登記撥款' })));
   const row = ([o, st]) => {
     const c = catMap.get(o.cat), pd = st === 'got' ? orderPayDate(o) : null;
-    const sub = [c ? c.name : '平台已刪除', ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
-    return h('button', { class: 'li', onclick: () => editOrder(o) },
+    const sub = [c ? c.name : '平台已刪除', tab === 'open' && !o.issue ? '' : ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
+    const next = { todo: ['已出貨', () => ordersTo([o], 'sent', '已出貨')], sent: ['已取貨', () => ordersTo([o], 'got', '已取貨')], got: ['已撥款', () => openPayout(o.cat, [o.id])] }[st];
+    return h('div', { class: 'li' }, h('button', { class: 'li-main', type: 'button', onclick: () => editOrder(o) },
       h('span', {}, catGlyph(c)),
       h('span', { class: 'grow' }, h('div', { class: 'ellip', text: orderTitle(o) }), h('div', { class: 'small ' + (o.issue && st !== 'done' && st !== 'cancel' ? 'neg' : 'muted') + ' ellip', text: sub })),
-      h('span', { class: 'tnum', style: { fontWeight: 600 }, text: money(o.price || 0) }));
+      h('span', { style: { textAlign: 'right' } }, h('div', { class: 'tnum', style: { fontWeight: 600 }, text: money(o.price || 0) }), +o.cost > 0 && st !== 'cancel' ? h('div', { class: 'small muted tnum', text: '賺 ' + money(orderGain(o)) }) : null)),
+      next ? h('button', { class: 'li-act', type: 'button', 'aria-label': `${orderTitle(o)}：${next[0]}`, onclick: next[1], text: next[0] }) : null);
   };
   const list = all.filter(([, st]) => tab === 'open' ? ['todo', 'sent', 'got'].includes(st) : st === tab);
   if (!list.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: tab === 'open' ? '沒有進行中的訂單。成立一張單就按「＋ 新增訂單」，出貨、取貨點一下改狀態；錢進帳時按「登記撥款」才記成收入。' : '沒有訂單。' }))); return wrap; }
@@ -146,7 +163,7 @@ function editOrder(o0) {
   const num = (v, ph, lbl) => h('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: v === '' || v == null ? '' : v, placeholder: ph, 'aria-label': lbl });
   const buyer = h('input', { value: o.buyer || '', placeholder: '買家暱稱', 'aria-label': '買家' });
   const item = h('input', { value: o.item || '', placeholder: '例如 皮卡丘 SAR', 'aria-label': '內容' });
-  const price = num(o.price, '買家付的金額', '金額'), ship = num(o.ship, '0', '運費'), fee = num(o.fee, '0', '平台扣的手續費');
+  const price = num(o.price, '0', '金額'), cost = num(o.cost || '', '選填', '成本'), ship = num(o.ship, '0', '運費'), fee = num(o.fee, '0', '平台扣的手續費');
   const date = h('input', { type: 'date', value: o.date || todayStr(), 'aria-label': '成立日期' });
   const gotAt = h('input', { type: 'date', value: o.gotAt || '', 'aria-label': '取貨日' });
   const issueOn = h('input', { type: 'checkbox', checked: !!o.issue });
@@ -156,14 +173,14 @@ function editOrder(o0) {
   const drawPlat = () => platBox.replaceChildren(...plats.map(c => h('button', { class: 'chip' + (o.cat === c.id ? ' on' : ''), type: 'button', onclick: () => { o.cat = c.id; drawPlat(); hint(); } }, catGlyph(c), c.name)));
   const hint = () => {
     const net = r2((+price.value || 0) - (+ship.value || 0) - (+fee.value || 0));
-    msg.textContent = (+price.value > 0 ? `撥款時大約進帳 ${money(net)}。` : '') + (catName(o.cat) === '賣貨便' ? '賣貨便：運費從貨款扣；買家刷卡扣 2%、icash Pay 扣 2.2%。' : '');
+    msg.textContent = (+price.value > 0 ? `撥款時大約進帳 ${money(net)}${+cost.value > 0 ? `，賺 ${money(net - cost.value)}` : ''}。` : '') + (catName(o.cat) === '賣貨便' ? '賣貨便：運費從貨款扣；買家刷卡扣 2%、icash Pay 扣 2.2%。' : '');
   };
-  [price, ship, fee].forEach(x => x.addEventListener('input', hint));
+  [price, ship, fee, cost].forEach(x => x.addEventListener('input', hint));
   drawPlat(); hint();
   const read = () => {
     if (!o.cat) { toast('請選平台'); return false; }
     if (!(+price.value > 0)) { toast('請填金額'); return false; }
-    Object.assign(o, { buyer: buyer.value.trim(), item: item.value.trim(), price: r2(price.value), ship: +ship.value > 0 ? r2(ship.value) : 0, fee: +fee.value > 0 ? r2(fee.value) : 0, date: date.value || todayStr(), issue: issueOn.checked ? (issue.value.trim() || '有問題') : null });
+    Object.assign(o, { buyer: buyer.value.trim(), item: item.value.trim(), price: r2(price.value), ship: +ship.value > 0 ? r2(ship.value) : 0, fee: +fee.value > 0 ? r2(fee.value) : 0, cost: +cost.value > 0 ? r2(cost.value) : 0, date: date.value || todayStr(), issue: issueOn.checked ? (issue.value.trim() || '有問題') : null });
     if (gotAt.value) o.gotAt = gotAt.value;
     return true;
   };
@@ -190,6 +207,7 @@ function editOrder(o0) {
     h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '買家' }), buyer), h('label', { class: 'field' }, h('span', { text: '成立日期' }), date)),
     h('label', { class: 'field' }, h('span', { text: '內容' }), item),
     h('div', { class: 'fgrid3' }, h('label', { class: 'field' }, h('span', { text: '金額' }), price), h('label', { class: 'field' }, h('span', { text: '運費' }), ship), h('label', { class: 'field' }, h('span', { text: '手續費' }), fee)),
+    h('label', { class: 'field', style: { marginTop: '10px' } }, h('span', { text: '這張卡當初多少錢買的（選填，用來算賺多少）' }), cost),
     msg,
     !isNew && (st === 'got' || o.gotAt) ? h('label', { class: 'field' }, h('span', { text: '取貨日（算撥款日用）' }), gotAt) : null,
     h('label', { class: 'li', style: { padding: '8px 0' } }, issueOn, h('span', { class: 'grow' }, h('div', { text: '有問題（客訴、退貨、改金額談不攏）' }), h('div', { class: 'small muted', text: '會排在最上面，記帳本也會提醒' }))),
@@ -198,6 +216,7 @@ function editOrder(o0) {
     btns.length ? h('div', { class: 'row-btns' }, btns) : null,
     h('div', { class: 'row-btns', style: { marginTop: '8px' } },
       h('button', { class: 'btn' + (isNew ? ' primary' : ''), onclick: () => { if (read()) store(isNew ? '已新增訂單' : '已更新'); }, text: isNew ? '儲存' : '儲存變更' }),
+      st === 'done' && o.settled && !paid ? h('button', { class: 'btn', onclick: () => { delete o.settled; store('改回等撥款'); }, text: '改回等撥款' }) : null,
       st === 'done' ? h('button', { class: 'btn', onclick: () => { if (!read()) return; const i = S.orders.findIndex(x => x.id === o.id); if (i >= 0) S.orders[i] = o; save(); closeSheet(); orderRefund(o); }, text: '↩️ 退款給買家' }) : null,
       !isNew && st !== 'cancel' && st !== 'done' ? h('button', { class: 'btn danger', onclick: () => {
         if (!confirm(st === 'todo' ? '取消這張訂單？' : '取消這張訂單？已經寄出的話，運費會在登記撥款時提醒你扣掉。')) return;
@@ -224,7 +243,7 @@ function openPayout(cat, pre) {
   const draw = () => {
     const cands = S.orders.filter(o => o.cat === cat && (['sent', 'got'].includes(orderState(o)) || (orderState(o) === 'todo' && (pre || []).includes(o.id)))).sort((a, b) => (a.gotAt || a.date || '').localeCompare(b.gotAt || b.date || ''));
     if (!pre && !picked.size) cands.filter(o => orderState(o) === 'got' && (!orderPayDate(o) || orderPayDate(o) <= todayStr())).forEach(o => picked.add(o.id));
-    const lostList = S.orders.filter(o => o.cat === cat && o.shipLost && !(o.shipLostPaid && S.txns.some(t => t.id === o.shipLostPaid)));
+    const lostList = S.orders.filter(o => o.cat === cat && o.shipLost && !(o.shipLostPaid && (o.shipLostPaid === 'settled' || S.txns.some(t => t.id === o.shipLostPaid))));
     if (lost == null) lost = new Set(lostList.map(o => o.id));
     const sum = () => r2(cands.filter(o => picked.has(o.id)).reduce((s, o) => s + orderNet(o), 0) - lostList.filter(o => lost.has(o.id)).reduce((s, o) => s + (+o.ship || 0), 0));
     const upd = () => { if (!amtTouched) amt.value = sum() > 0 ? sum() : ''; };
@@ -239,7 +258,7 @@ function openPayout(cat, pre) {
       cands.length ? h('div', { class: 'list' }, cands.map(o => { const pd = orderPayDate(o); return ck(o, picked.has(o.id), picked, orderTitle(o), `${ORDER_ST[orderState(o)]}${pd ? `，預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : ''}，${money(o.price)} − 運費 ${money(o.ship || 0)}${o.fee ? ' − 手續費 ' + money(o.fee) : ''}`, money(orderNet(o))); }))
         : h('p', { class: 'note', text: `${catName(cat)}沒有已出貨、還沒撥款的訂單。` }),
       lostList.length ? h('div', {}, h('div', { class: 'lbl', text: '沒取貨的運費（從這次撥款扣）' }), h('div', { class: 'list' }, lostList.map(o => ck(o, lost.has(o.id), lost, orderTitle(o), '買家沒取貨，運費不退', '−' + money(o.ship))))) : null,
-      h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: '實際進帳金額' }), amt), h('label', { class: 'field' }, h('span', { text: '進帳日期' }), date)),
+      h('div', { class: 'fgrid', style: { marginTop: '12px' } }, h('label', { class: 'field' }, h('span', { text: '實際進帳金額' }), amt), h('label', { class: 'field' }, h('span', { text: '進帳日期' }), date)),
       h('label', { class: 'field' }, h('span', { text: '進到哪個帳戶' }), accSel),
       h('p', { class: 'note small', style: { marginTop: 0 }, text: '金額先幫你算好，跟銀行進帳不同就改成實際的。會記成一筆工作室收入，類別是平台名稱。' }),
       h('button', { class: 'btn primary block', onclick: () => {
@@ -262,7 +281,11 @@ function openPayout(cat, pre) {
           S.orders = S.orders.map(o => prev.has(o.id) ? JSON.parse(prev.get(o.id)) : o);
           save(); render({ keep: true }); toast('已復原');
         }, 10000);
-      }, text: '記成收入' }));
+      }, text: '記成收入' }),
+      cands.length ? h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => {
+        const list = cands.filter(o => picked.has(o.id)); if (!list.length) return toast('勾選這次撥款的訂單');
+        closeSheet(); ordersTo(list, 'done', `${list.length} 張標成已撥款，沒有多記收入`, lostList.filter(o => lost.has(o.id)));
+      }, text: '這筆收入之前記過了，只標成已撥款' }) : null);
     upd();
   };
   draw();
@@ -364,8 +387,15 @@ function viewEinv() {
     const m = einvMatch();
     toastAction(`讀到 ${list.length} 張發票，${m.miss.length} 張還沒記`, '復原', () => { S.einv = prev; save(); render({ keep: true }); }, 10000);
   } });
-  wrap.append(h('p', { class: 'note', style: { margin: '0 4px' }, text: '到財政部電子發票整合服務平台下載載具的消費明細（CSV），選這個檔案，就會列出你還沒記的發票。只是比對：同一張發票號碼、或前後兩天內同金額的支出，就算記過了。不會自己記帳，點「補記」再選帳戶和類別。' }), file);
-  wrap.append(h('button', { class: 'btn block primary', onclick: () => file.click(), text: S.einv ? '📂 換一份消費明細' : '📂 選消費明細檔' }));
+  const pickBtn = h('button', { class: 'btn block primary', onclick: () => file.click(), text: S.einv ? '📂 換一份發票清單' : '📂 選發票清單檔案' });
+  const how = h('details', { class: 'card', open: S.einv ? null : true },
+    h('summary', { style: { fontWeight: 700, minHeight: '28px' }, text: '發票清單從哪裡來？' }),
+    h('ol', { class: 'steps' },
+      h('li', {}, '用手機條碼登入', h('a', { class: 'link', href: 'https://www.einvoice.nat.gov.tw/', target: '_blank', rel: 'noopener', text: '財政部電子發票網站' }), '。'),
+      h('li', { text: '在「個人化服務設定」裡開啟「消費發票彙整通知」（要先驗證 Email）。' }),
+      h('li', { text: '財政部寄信來時，把附件存到 iPhone 的「檔案」。' }),
+      h('li', { text: '回到這裡按「選發票清單檔案」，選那個附件。' })));
+  wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '買東西存進手機條碼的發票，跟你記的帳比對一次，列出忘記記的。只會列出來，不會自己記帳，不用這個功能也沒關係。' })), file, pickBtn, how);
   if (!S.einv) return wrap;
   const E = S.einv, m = einvMatch();
   const d0 = E.list.reduce((a, x) => !a || x.date < a ? x.date : a, null), d1 = E.list.reduce((a, x) => !a || x.date > a ? x.date : a, null);
@@ -394,7 +424,9 @@ function viewEinv() {
 function viewTemplates() {
   const wrap = h('div', { class: 'stack' });
   wrap.append(h('p', { class: 'note', style: { margin: '0 4px' }, text: '記帳時最上面一排 ⚡，點一下就帶入類別、帳戶、備註和金額，再按儲存。記帳畫面按「＋ 存成常用」就能加；虛線的是你最近常記、還沒存的。' }));
-  if (!S.templates.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有常用記帳。按「＋ 記一筆」，填好後按上面的「＋ 存成常用」。' }))); return wrap; }
+  const addBtn = h('button', { class: 'btn block primary', onclick: () => openEditor(null), text: '＋ 新增常用記帳' });
+  if (!S.templates.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有常用記帳。填一次類別、帳戶和金額，再按上面的「＋ 存成常用」。' })), addBtn); return wrap; }
+  wrap.append(addBtn);
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= S.templates.length) return; const a = S.templates; [a[i], a[j]] = [a[j], a[i]]; save(); render({ keep: true }); };
   wrap.append(h('div', { class: 'list' }, S.templates.map((tp, i) => {
     const c = catMap.get(tp.cat);

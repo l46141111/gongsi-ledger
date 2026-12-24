@@ -101,7 +101,7 @@ function nextDate(date, freq, day) {
 function remindMatch(r) {
   const lo = addDays(r.next, -7), hi = addDays(r.next, 7), key = (r.note || '').toLowerCase().replace(/\s|月費|費/g, '');
   const only = S.recurring.filter(x => x.cat === r.cat && x.remind).length === 1;
-  return S.txns.find(t => t.id !== r.lastMatch && t.type === r.type && t.cat === r.cat && t.date >= lo && t.date <= hi && (t.remindOf === r.id ||
+  return S.txns.find(t => t.id !== r.lastMatch && !(r.doneAt && t.date <= r.doneAt) && t.type === r.type && t.cat === r.cat && t.date >= lo && t.date <= hi && (t.remindOf === r.id ||
     (Math.abs(t.amount - r.amount) <= Math.max(10, r.amount * 0.15) && (!key || r.type === 'income' || (t.note || '').toLowerCase().replace(/\s/g, '').includes(key) || (!t.note && only))))) || null;
 }
 function advanceReminders() {
@@ -132,6 +132,7 @@ function runRecurring() {
       if (r.end && r.next > r.end) { r.active = false; break; }
       const t = { id: uid(), type: r.type, amount: r.amount, acc: r.acc, to: r.to || null, cat: r.cat || null, note: r.note || '', date: r.next, created: Date.now() + n, batch: null, rec: r.id };
       if (r.ven) t.ven = r.ven;
+      if (r.noSettle && t.type === 'transfer') t.noSettle = true;
       if (r.line && t.type !== 'transfer') t.line = r.line;
       if (r.inst) { const k = r.inst.k || 1; t.inst = { id: r.inst.id, k, n: r.inst.n, total: r.inst.total }; t.note = instNote(r.note, k, r.inst.n); r.inst.k = k + 1; }
       if (r.dca) { const hd = S.holdings.find(x => x.id === r.dca); if (hd) { t.hold = hd.id; t.dcaPlan = r.amount; const q = S.quotes[qKey(hd)]; if (q && Date.now() - (q.at || 0) < 4 * 864e5) t.sh = estShares(hd, r.amount);

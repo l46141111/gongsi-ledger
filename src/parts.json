@@ -30,7 +30,7 @@
     "ui/26-預算.js",
     "core/27-備份與還原.js",
     "logic/28-匯入CSV.js",
-    "core/29-雲端自動備份.js",
+    "core/29-開啟流程.js",
     "shell/30-結尾.html"
   ]
 }

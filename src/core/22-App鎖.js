@@ -52,7 +52,7 @@ async function editLock() {
   const L = S.settings.lock;
   const bio = await bioAvailable();
   const body = h('div', {},
-    h('p', { class: 'note', text: '打開 App、或離開超過 1 分鐘再回來時，要輸入密碼或用 Face ID / Touch ID 才能看。這是防止別人隨手翻看的隱私鎖，資料本身沒有加密。忘記密碼時，要先存下一份上鎖的備份檔，才能清除資料重新開始。那份檔案要用原本的密碼打開。' }));
+    h('p', { class: 'note', text: L ? '現在打開 App 要刷臉或輸入密碼才看得到帳。離開超過 1 分鐘再回來也會鎖。' : '開了之後，別人拿到你的手機打開這個 App，也看不到你的帳。先設一組 4 到 6 位數密碼，接著會問你要不要用 Face ID，開了以後看一眼就能進來。' }));
   if (!L) {
     body.append(h('button', { class: 'btn primary block', onclick: () => newPin('設定密碼', async p1 => {
       try {
@@ -73,11 +73,11 @@ async function editLock() {
       S.settings.lock = null; save(); render({ keep: true }); toast('App 鎖已關閉');
     }), text: '關閉 App 鎖' }));
   }
+  body.append(h('p', { class: 'note small', style: { marginBottom: 0 }, text: '有開 Face ID 的話，忘記密碼也能刷臉換新的，帳都還在。' }));
   openSheet('App 鎖', body);
 }
 /* 忘記密碼：先存一份上鎖的備份檔，存好才能按清除。備份檔要用原本的密碼才打得開，所以撿到手機的人看不到帳 */
 function forgotPin(L, box, unlock) {
-  const cl = CLOUD.ready && cloudOn();
   let file = null;
   const msg = h('p', { class: 'small', style: { margin: '10px 0', minHeight: '2.8em' }, role: 'status', text: '正在準備備份檔…' });
   const saveBtn = h('button', { class: 'btn primary block', disabled: true, onclick: async () => {
@@ -87,8 +87,7 @@ function forgotPin(L, box, unlock) {
   }, text: '1. 存下備份檔' });
   const wipeBtn = h('button', { class: 'btn block danger', style: { marginTop: '8px' }, disabled: true, onclick: async () => {
     if (!confirm('備份檔已經存好了嗎？接下來會清除這支手機上的全部資料。')) return;
-    if (cl) { msg.textContent = '上傳到雲端…'; if (!await cloudUpload({ force: true }) && !confirm('雲端上傳失敗：' + (CLOUD.cfg.lastErr || '') + '。備份檔已經有了，還是要清除嗎？')) { msg.textContent = '沒有清除，資料都還在。'; return; } }
-    await idbClearExcept(['cloud:cfg']); CLOUD.key = null; S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
+    await idbClearExcept([]); S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
   }, text: '2. 清除這支手機上的資料' });
   const pane = h('div', { id: 'forgot' }, h('div', { class: 'card' },
     h('h2', { text: '忘記密碼' }),
@@ -96,7 +95,7 @@ function forgotPin(L, box, unlock) {
       h('p', { class: 'note', text: '這支手機有開 Face ID，刷臉通過就能直接設新密碼，資料都會留著。' }),
       h('button', { class: 'btn primary block', onclick: () => resetPinByBio(L, () => { pane.remove(); unlock(); }), text: '用 Face ID 換新密碼' }),
       h('p', { class: 'note', style: { marginTop: '14px' }, text: 'Face ID 也不能用的話，才用下面的方法。' })) : null,
-    h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' + (cl ? '你有開雲端備份，也可以用雲端密碼從雲端還原。' : '') }),
+    h('p', { class: 'note', text: '要清除這支手機上的資料，才能重新開始用。清除前先存一份備份檔，它用你原本的密碼鎖住，別人打不開；想起密碼後，到「備份與還原 → 從備份檔還原」輸入密碼就能拿回來。' }),
     msg, saveBtn, wipeBtn,
     h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: () => pane.remove(), text: '返回，再試一次密碼' })));
   box.append(pane);

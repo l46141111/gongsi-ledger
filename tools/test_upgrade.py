@@ -127,12 +127,12 @@ async def main():
             await pg.get_by_role('button', name='儲存', exact=True).click(); await pg.wait_for_timeout(250)
         order = lambda who: pg.evaluate("w => { const G = window.__gongsi, o = G.S.orders.find(o => o.buyer === w); return { st: G.orderState(o), paid: G.S.txns.find(t => t.id === o.paidTxn) || null, refunds: (o.refunds || []).length }; }", who)
         await add('甲', 500, 38); check('訂單：新增後是待出貨，還沒記收入', (await order('甲'))['st'] == 'todo' and await pg.evaluate('() => window.__gongsi.S.txns.length') == n0)
-        await pg.evaluate(go); await pg.locator('button.li', has_text='甲').first.click(); await pg.get_by_role('button', name='💰 已撥款').click(); await pg.wait_for_timeout(250)
+        await pg.evaluate(go); await pg.locator('button.li-main', has_text='甲').first.click(); await pg.get_by_role('button', name='💰 已撥款').click(); await pg.wait_for_timeout(250)
         check('訂單：沒按出貨就按「已撥款」，登記畫面找得到那張單', await pg.get_by_label('實際進帳金額').input_value() == '462', await pg.get_by_label('實際進帳金額').input_value())
         if await pg.get_by_label('實際進帳金額').input_value() == '462':
             await pg.get_by_role('button', name='記成收入').click(); await pg.wait_for_timeout(250); o = await order('甲')
             check('訂單：撥款記成一筆 462 收入', o['st'] == 'done' and o['paid'] and o['paid']['amount'] == 462 and o['paid']['type'] == 'income', o)
-            await pg.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = 'orders'; G.U.ordTab = 'done'; G.render(); }"); await pg.locator('button.li', has_text='甲').first.click(); await pg.get_by_role('button', name='退款給買家').click(); await pg.get_by_label('退款金額').fill('100'); await pg.get_by_role('button', name='記退款').click(); await pg.wait_for_timeout(250)
+            await pg.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = 'orders'; G.U.ordTab = 'done'; G.render(); }"); await pg.locator('button.li-main', has_text='甲').first.click(); await pg.get_by_role('button', name='退款給買家').click(); await pg.get_by_label('退款金額').fill('100'); await pg.get_by_role('button', name='記退款').click(); await pg.wait_for_timeout(250)
             check('訂單：退款記成一筆支出，連在訂單上', (await order('甲'))['refunds'] == 1 and await pg.evaluate('() => window.__gongsi.S.txns.length') == n0 + 2)
             await pg.evaluate("() => { const G = window.__gongsi, o = G.S.orders.find(o => o.buyer === '甲'); G.S.txns = G.S.txns.filter(t => t.id !== o.paidTxn); G.render(); }"); check('訂單：刪掉那筆收入，訂單回到等撥款', (await order('甲'))['st'] == 'got')
 
@@ -178,7 +178,7 @@ async def main():
         lock = lambda: p4.evaluate('() => window.__gongsi.S.settings.lock')
         page_ = lambda: p4.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = null; G.render(); }")
         await p4.goto(f'http://localhost:{srv.server_port}/'); await ready4(); await p4.evaluate(SEED, 7); await p4.reload(); await ready4(); await p4.wait_for_timeout(500); await page_()
-        await p4.get_by_text('App 鎖', exact=True).click(); await p4.get_by_role('button', name='開啟 App 鎖').click(); await p4.wait_for_timeout(350); await new_pin('1357', '1357'); await p4.wait_for_function('() => (window.__gongsi.S.settings.lock || {}).cred')
+        await p4.get_by_text('App 鎖、Face ID', exact=True).click(); await p4.get_by_role('button', name='開啟 App 鎖').click(); await p4.wait_for_timeout(350); await new_pin('1357', '1357'); await p4.wait_for_function('() => (window.__gongsi.S.settings.lock || {}).cred')
         L0 = await lock(); n0 = await p4.evaluate('() => window.__gongsi.S.txns.length'); await p4.evaluate('() => window.__gongsi.flush()')
         await face(False); await p4.reload(); await ready4(); await p4.wait_for_selector('#lock'); await p4.wait_for_timeout(600)
         await p4.get_by_role('button', name='忘記密碼').click(); await p4.wait_for_timeout(300); await p4.screenshot(path=str(ROOT / '.shots' / 'forgot-faceid.png'))
@@ -221,6 +221,59 @@ async def main():
         await p5.evaluate("() => { const S = window.__gongsi.S; S.txns = S.txns.filter(t => !/^匯入|改備註/.test(t.note)); }")
         await bring(); await p5.evaluate("() => { delete window.__gongsi.S.imports.at(-1).ed; }"); await undo5()
         check('更早以前的匯入：先講明認不出來，沒改過的照舊刪光', '認不出來' in said[0] and await p5.evaluate('() => window.__gongsi.S.txns.length') == n5, said)
+        # 8. 提醒按得掉、公司帳結得清
+        print('── 提醒和公司帳')
+        c6 = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, service_workers='block', accept_downloads=True); await c6.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())
+        p6 = await c6.new_page(); p6.set_default_timeout(6000); p6.on('pageerror', lambda e: errs.append(str(e))); said6 = []
+        p6.on('dialog', lambda d: (said6.append(d.message), asyncio.ensure_future(d.accept('test-pass-1')))); await p6.goto(url); await p6.wait_for_function('window.__gongsi && window.__gongsi.S')
+        D = lambda n: (date.today() + timedelta(days=n)).isoformat()
+        await p6.evaluate("""([pay, close, d0, dm1, dm9, d1, d2, d20]) => { const G = window.__gongsi, S = G.S, c = (s, k, n) => S.categories.find(x => x.scope === s && x.kind === k && x.name === n).id, A = n => S.accounts.find(a => a.name === n);
+          S.accounts.push({ id: 'co', name: '公司戶', type: 'bank', initial: 0, order: 9, archived: false, owner: 'biz' }); const card = A('信用卡'), bank = A('元大銀行'); card.payDay = +pay.slice(8); card.closeDay = +close.slice(8);
+          const add = (id, o) => S.txns.push(Object.assign({ id, to: null, cat: null, note: '', created: 1e12, batch: null, rec: null }, o));
+          add('old', { type: 'expense', amount: 1000, acc: card.id, cat: c('per', 'expense', '餐飲'), date: dm9 }); add('new', { type: 'expense', amount: 300, acc: card.id, cat: c('per', 'expense', '餐飲'), date: d0 });
+          add('inc', { type: 'income', amount: 5000, acc: bank.id, cat: c('biz', 'income', '卡拍拍'), date: dm1 });
+          S.recurring.push({ id: 'r1', type: 'expense', amount: 9000, acc: bank.id, to: null, cat: c('per', 'expense', '居住'), note: '房租', freq: 'monthly', day: +d1.slice(8), next: d1, end: null, active: true, remind: true }, { id: 'r2', type: 'expense', amount: 499, acc: bank.id, to: null, cat: c('per', 'expense', '電信網路'), note: '電信費', freq: 'monthly', day: +d2.slice(8), next: d2, end: null, active: true });
+          S.annual.push({ id: 'a1', name: '強制險', amount: 1200, cat: c('per', 'expense', '其他'), acc: bank.id, month: +d20.slice(5, 7), day: +d20.slice(8), auto: false, active: true, lastYear: null });
+          for (const [id, cat, st] of [['o1', '卡拍拍', 'todo'], ['o2', '賣貨便', 'got']]) S.orders.push({ id, cat: c('biz', 'income', cat), buyer: id, item: '', price: 500, ship: 0, fee: 20, cost: 300, date: dm9, status: st, sentAt: dm9, gotAt: st === 'got' ? '2020-01-01' : null, created: 1 });
+          G.render(); return G.flush(); }""", [D(3), D(-5), D(0), D(-1), D(-9), D(1), D(2), D(20)])
+        st6 = lambda: p6.evaluate("() => { const S = window.__gongsi.S; return { t: S.txns.length, r: S.recurring, a: S.annual, o: S.orders, z: S.settings.settleZero || null }; }")
+        rem = lambda: p6.evaluate("() => window.__gongsi.reminders().map(x => x.title)")
+        n0 = await rem(); check('提醒：六種都有出現', len(n0) == 6, n0)
+        check('卡費：只算這期要繳的，結帳後新刷的不算', await p6.evaluate("() => window.__gongsi.reminders()[0].amt") == 1000)
+        base = await st6()
+        await p6.get_by_role('button', name='信用卡費：已繳').click(); await p6.locator('.sheet .li', has_text='元大銀行').click(); await p6.wait_for_timeout(120)
+        tr = await p6.evaluate("() => { const S = window.__gongsi.S, t = S.txns.at(-1); return [t.type, t.amount, S.accounts.find(a => a.id === t.acc).name, S.accounts.find(a => a.id === t.to).name]; }"); gone = '信用卡費' not in await rem()
+        await p6.get_by_role('button', name='復原').click(); await p6.wait_for_timeout(120); check('卡費「已繳」選帳戶：補記一筆轉帳、提醒消失，復原後都回來', tr == ['transfer', 1000, '元大銀行', '信用卡'] and gone and await rem() == n0 and await st6() == base, tr)
+        async def tap(label, gone):
+            press = lambda: p6.get_by_role('button', name=label).click()
+            await press(); await (p6.get_by_text('只關掉提醒', exact=False).first.click() if '卡費' in label else asyncio.sleep(0)); await p6.wait_for_timeout(120); a = await rem(); ok = not any(gone in x for x in a) and len(a) == len(n0) - 1
+            await p6.get_by_role('button', name='復原').click(); await p6.wait_for_timeout(120); back = await rem() == n0 and await st6() == base
+            check(f'提醒「{gone}」：按了消失，按復原又回來、資料一樣', ok and back, [a, await rem()])
+            await press(); await (p6.get_by_text('只關掉提醒', exact=False).first.click() if '卡費' in label else asyncio.sleep(0)); await p6.wait_for_timeout(80); n0.remove(next(x for x in n0 if gone in x)); base.clear(); base.update(await st6())
+        for lb, g in [('信用卡費：已繳', '信用卡費'), ('房租：已付', '房租'), ('電信費：知道了', '電信費'), ('待出貨 1 張：都寄了', '待出貨'), ('強制險：已付', '強制險')]: await tap(lb, g)
+        await p6.get_by_role('button', name='已入帳').click(); await p6.get_by_text('只標成已撥款').click(); await p6.wait_for_timeout(120)
+        s = await st6(); check('賣貨便撥款：記過的收入不會重複記，提醒全部清空', await rem() == [] and s['t'] == 3, await rem())
+        await p6.reload(); await p6.wait_for_function('window.__gongsi && window.__gongsi.S'); check('重新打開後，按掉的提醒不會跑回來', await rem() == [], await rem())
+        await p6.evaluate("() => { const G = window.__gongsi; G.U.tab = 'wallet'; G.render(); }"); due = lambda: p6.evaluate('() => window.__gongsi.settlement().due'); bal6 = await due()
+        for how, add in [('幫我補記一筆', 1), ('直接結清', 0)]:
+            await p6.get_by_role('button', name='已經轉好了', exact=True).click(); await p6.get_by_role('button', name=how).click(); await p6.wait_for_timeout(120); z = [await due(), (await st6())['t'] - 3]
+            await p6.get_by_role('button', name='復原').click(); await p6.wait_for_timeout(120); check(f'公司帳「{how}」：變成 0，復原後跟原本一樣', bal6 == 5000 and z == [0, add] and await due() == bal6 and (await st6())['t'] == 3, [bal6, z, await due()])
+        # 每週的提醒按過「已付」又自己記一筆：下週還是要提醒
+        wk = await p6.evaluate("""async ([d0, d7]) => { const G = window.__gongsi, S = G.S, keep = JSON.stringify(S.recurring), n = S.txns.length, cat = S.categories.find(c => c.name === '交通').id, acc = S.accounts[0].id;
+          S.recurring = [{ id: 'w', type: 'expense', amount: 200, acc, to: null, cat, note: '', freq: 'weekly', day: 1, next: d0, end: null, active: true, remind: true }]; G.reminders()[0].done();
+          S.txns.push({ id: 'wt', type: 'expense', amount: 200, acc, to: null, cat, note: '', date: d0, created: Date.now() }); G.runRecurring(); const r = S.recurring[0].next;
+          S.recurring = [{ id: 'q', type: 'transfer', amount: 5, acc, to: 'co', cat: null, note: '', freq: 'monthly', day: 1, next: d0, end: null, active: true, noSettle: true }]; G.runRecurring(); const q = S.txns.at(-1).noSettle;
+          S.txns.length = n; S.recurring = JSON.parse(keep); await G.flush(); return [r === d7, q]; }""", [D(0), D(7)]); check('每週提醒：按過已付又自己記，下週照樣提醒；固定轉帳會記得「不算公私往來」', wk == [True, True], wk)
+        # 固定收支：第一次的日期還沒到，先不記帳
+        await p6.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = 'recurring'; G.render(); }"); await p6.get_by_text('＋ 新增固定收支').click(); await p6.get_by_text('只提醒我').click()
+        await p6.get_by_role('button', name='娛樂').first.click(); await p6.get_by_role('button', name='9', exact=True).click(); await p6.get_by_label('日期').fill(D(4)); await p6.get_by_role('button', name='儲存').click(); await p6.wait_for_timeout(150)
+        s = await st6(); check('新增固定收支：只存設定，不會先記一筆', s['t'] == 3 and s['r'][-1]['next'] == D(4) and s['r'][-1].get('remind') is True and s['r'][-1]['amount'] == 9, s['r'][-1])
+        # 舊的 GitHub 備份檔還讀得回來；手機上留下的金鑰會清掉
+        txt = await p6.evaluate("async () => { const G = window.__gongsi, salt = new Uint8Array(16).fill(7), st = JSON.parse(JSON.stringify(G.S)); st.txns = st.txns.slice(0, 2); return G.cloudSeal(await G.cloudDeriveKey('test-pass-1', salt, 310000), salt, 310000, { state: st }); }")
+        cf = tmp / 'ledger.json'; cf.write_text(txt, encoding='utf-8'); await p6.evaluate("async () => { const G = window.__gongsi; await G.idbSet('cloud:cfg', { token: 'x' }); G.U.page = 'backup'; G.render(); }")
+        await p6.locator('input[type=file]').first.set_input_files(str(cf)); await p6.wait_for_timeout(1500); check('以前的 GitHub 備份檔：輸入密碼還原得回來', (await st6())['t'] == 2, said6)
+        await p6.reload(); await p6.wait_for_function('window.__gongsi && window.__gongsi.S'); await p6.wait_for_timeout(400); check('手機上不會留著舊的 GitHub 金鑰', not await p6.evaluate("() => window.__gongsi.idbGet('cloud:cfg')"))
+        check('備份頁和設定頁都沒有 GitHub', await p6.evaluate("() => { const G = window.__gongsi; return ['backup', null, 'stocks'].every(p => { G.U.tab = 'settings'; G.U.page = p; G.render(); return !/GitHub/i.test(document.querySelector('#view').textContent); }); }"))
         check('全程沒有程式錯誤', not errs, errs[:3]); await b.close()
     srv.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
     print(f'\n{"全部通過" if not fails else str(len(fails)) + " 項沒過：" + "、".join(fails)}'); sys.exit(1 if fails else 0)

@@ -420,7 +420,7 @@ function viewStocks() {
   const key = h('input', { value: S.settings.finnhub || '', placeholder: '選填', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   wrap.append(h('div', { class: 'card' },
     h('div', { style: { fontWeight: 650, marginBottom: '6px' }, text: '股價從哪裡來' }),
-    h('p', { class: 'note small', style: { marginTop: 0 }, text: '這個 App 的 GitHub 專案會定時抓股價（台股盤中每 20 分鐘、美股盤中每 30 分鐘，來源是證交所、櫃買中心、Yahoo Finance），App 再去讀那份檔案。要加清單以外的股票，改專案裡的 quotes-symbols.json。只會讀取股價，你的帳務不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
+    h('p', { class: 'note small', style: { marginTop: 0 }, text: '台股盤中大約每 20 分鐘、美股盤中每 30 分鐘自動更新，來源是證交所、櫃買中心、Yahoo Finance。新的股票抓不到股價時，跟 Claude 說代號就會加上。只會讀股價，你的帳不會離開這支手機。股價僅供參考，以證券 App 為準。' }),
     h('label', { class: 'field' }, h('span', { text: '美股一直抓不到時才需要：Finnhub 免費金鑰' }), key),
     h('button', { class: 'btn', onclick: () => { S.settings.finnhub = key.value.trim(); save(); toast('已儲存'); refreshQuotes(true); }, text: '儲存並更新股價' })));
   return wrap;

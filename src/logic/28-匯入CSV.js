@@ -416,7 +416,7 @@ async function snapCard() {
   const idx = await snapList();
   const box = h('section', { class: 'card' },
     h('h2', { text: '手機裡的自動快照' }),
-    h('p', { class: 'note', text: '每天第一次打開 App，以及還原、匯入、補算、清除資料之前，會自動在這支手機留一份快照。手機壞掉或 App 被刪掉時快照也會不見，所以還是要靠雲端備份或備份檔。' }));
+    h('p', { class: 'note', text: '每天第一次打開 App，以及還原、匯入、補算、清除資料之前，會自動在這支手機留一份快照。手機壞掉或 App 被刪掉時快照也會不見，所以還是要記得備份。' }));
   if (!idx.length) box.append(h('div', { class: 'small muted', text: '還沒有快照。' }));
   else box.append(h('div', { class: 'list' }, idx.map(x => h('div', { class: 'li' },
     h('span', { class: 'grow' }, h('div', { text: new Date(x.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '　' + x.reason }), h('div', { class: 'small muted', text: `${x.n} 筆記錄` })),
@@ -427,7 +427,7 @@ async function snapCard() {
     }, text: '刪除' })))));
   return box;
 }
-/* 列出 IndexedDB 的 key；清除資料時用來保留快照或雲端設定 */
+/* 列出 IndexedDB 的 key；清除資料時用來保留快照 */
 function idbKeys() {
   return idbRetry((db, ok, bad) => { const q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = () => ok(q.result || []); q.onerror = () => bad(q.error); });
 }
