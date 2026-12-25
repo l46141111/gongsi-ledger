@@ -1,7 +1,7 @@
 """升級測試：用假資料模擬手機從舊版升到現在這版，資料不能少、數字不能變。
 用法（在 repo 根目錄）：python tools/test_upgrade.py [舊版的分支或 commit，預設找版本號不一樣的上一版]
 需要：pip install playwright，電腦上有 Chrome 或 Edge。只用假資料，不連網。"""
-import asyncio, http.server, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, threading
+import asyncio, hashlib, http.server, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, threading
 from datetime import date, timedelta
 from pathlib import Path
 from playwright.async_api import async_playwright
@@ -155,7 +155,7 @@ async def main():
         await p3.wait_for_function("() => !document.querySelector('#forgot .btn.primary').disabled"); await p3.screenshot(path=str(ROOT / '.shots' / 'forgot.png'))
         async with p3.expect_download() as dl: await save_.click()
         lk = tmp / 'locked.json'; await (await dl.value).save_as(lk); raw = lk.read_text(encoding='utf-8')
-        check('忘記密碼：備份檔是加密的，看不到內容', '"txns"' not in raw and '公司戶' not in raw and json.loads(raw)['kind'] == 'locked' and 'hash' not in raw)
+        check('忘記密碼：備份檔是加密的，看不到內容', '"txns"' not in raw and '公司戶' not in raw and json.loads(raw)['kind'] == 'locked' and '"hash"' not in raw and hashlib.sha256(b'salt1357').hexdigest() not in raw)   # 要連引號一起找：密文是隨機的 base64，偶爾會剛好拼出 hash 四個字母
         await wipe.click(); await p3.wait_for_selector('#lock', state='detached'); e = await p3.evaluate("async () => ({ n: window.__gongsi.S.txns.length, snaps: (await window.__gongsi.snapList()).length, img: !!(await window.__gongsi.idbGet('img:p0')) })")
         check('忘記密碼：清空後沒有留下記錄、快照、照片', e == {'n': 0, 'snaps': 0, 'img': False}, e)
         async def unlock_file(pin):
