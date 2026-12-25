@@ -13,11 +13,11 @@
 | core/07-狀態.js | 10 | state |
 | core/08-存檔.js | 6 | persistence (IndexedDB, stays on… |
 | core/09-索引與計算.js | 11 | indexes & math；recurring；UI primitives |
-| ui/10-圖表元件.js | 7 | charts；top bar & tabs |
+| ui/10-圖表元件.js | 8 | charts；top bar & tabs |
 | art/11-圖示與常數.js | 9 | icons (inline SVG, constant mark…；render |
 | ui/12-首頁.js | 7 | HOME |
-| logic/13-公私往來.js | 32 | 公私往來: how much studio money is s… |
-| ui/14-圖表分析.js | 8 | 圖表分析 |
+| logic/13-公私往來.js | 31 | 公私往來: how much studio money is s… |
+| ui/14-圖表分析.js | 7 | 圖表分析 |
 | ui/15-單筆記錄列.js | 5 | transaction row |
 | ui/16-記錄清單.js | 7 | LIST |
 | ui/17-記帳輸入.js | 35 | EDITOR |

@@ -49,13 +49,12 @@ function viewYear() {
 
   // monthly ledger table
   const tb = h('tbody');
-  const cell = (v, cls, signed) => Math.abs(v) < 0.005 ? h('td', { class: 'muted', text: '—' }) : h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
   months.forEach((s, i) => {
     const prf = s.biz.inc - s.biz.exp;
     tb.append(h('tr', { class: 'clickable' + (y === t.getFullYear() && i === t.getMonth() ? ' cur' : ''), onclick: () => { U.tab = 'home'; U.period = { mode: 'month', y, m: i + 1 }; render(); } },
-      h('td', { text: (i + 1) + ' 月' }), cell(s.biz.inc, 'inc'), cell(s.biz.exp, 'exp'), cell(prf, '', true), cell(s.per.exp, 'exp'), cell(s.per.inc, 'inc')));
+      h('td', { text: (i + 1) + ' 月' }), moneyCell(s.biz.inc, 'inc'), moneyCell(s.biz.exp, 'exp'), moneyCell(prf, '', true), moneyCell(s.per.exp, 'exp'), moneyCell(s.per.inc, 'inc')));
   });
-  tb.append(h('tr', { class: 'total' }, h('td', { text: '全年' }), cell(b.inc, 'inc'), cell(b.exp, 'exp'), cell(pr, '', true), cell(sum.per.exp, 'exp'), cell(sum.per.inc, 'inc')));
+  tb.append(h('tr', { class: 'total' }, h('td', { text: '全年' }), moneyCell(b.inc, 'inc'), moneyCell(b.exp, 'exp'), moneyCell(pr, '', true), moneyCell(sum.per.exp, 'exp'), moneyCell(sum.per.inc, 'inc')));
   wrap.append(h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('span', { class: 'tag', text: '每月總帳' }), h('button', { class: 'link', onclick: () => exportYearCSV(y, months), text: '匯出 CSV' })),
     h('p', { class: 'note small', style: { margin: '2px 0 6px' }, text: '點一列看那個月的明細' }),

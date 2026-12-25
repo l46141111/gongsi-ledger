@@ -220,7 +220,7 @@ function openEditor(t0, preset = {}) {
           if (which === 'to') st.to = a.id; else { st.acc = a.id; if (st.to === a.id) st.to = null; fixDefaults(); }
           close(); draw();
         } },
-          h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
+          accIcon(a),
           h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), a.owner === 'biz' ? h('div', { class: 'small muted', text: '工作室帳戶' }) : null),
           h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) }),
           h('span', { class: 'chk-mark', 'aria-hidden': 'true', text: on ? '✓' : '' }));

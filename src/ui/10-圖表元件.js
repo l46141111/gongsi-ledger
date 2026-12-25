@@ -105,5 +105,23 @@ function catBars(map, scope, kind, o = {}) {
   return box;
 }
 
+/* 表格的金額格：0 顯示「—」 */
+function moneyCell(v, cls, signed) {
+  if (Math.abs(v) < 0.005) return h('td', { class: 'muted', text: '—' });
+  return h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
+}
+/* 帳戶圖示，工作室的帳戶多一個記號 */
+function accIcon(a) {
+  const biz = a.owner === 'biz';
+  return h('span', { class: 'acc-ic' + (biz ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', biz ? h('span', { class: 'own' }) : null);
+}
+/* 趨勢圖要畫的月份：看月份時是近 6 個月，看年度時是整年 */
+function trendMonths(p) {
+  const months = [];
+  if (p.mode === 'month') { for (let i = 5; i >= 0; i--) { let y = p.y, m = p.m - i; while (m < 1) { m += 12; y--; } months.push([y, m]); } }
+  else for (let m = 1; m <= 12; m++) months.push([p.y, m]);
+  return months;
+}
+
 /* ============ top bar & tabs ============ */
 const PAGE_TITLES = { stocks: '股票與定期定額', lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原', templates: '常用記帳', orders: '訂單', einv: '找漏記的發票' };

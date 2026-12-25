@@ -286,13 +286,12 @@ function bizCard(b, p, list, o = {}) {
   return card;
 }
 function lineTable(byLine, withMargin) {
-  const cell = (v, cls, signed) => Math.abs(v) < 0.005 ? h('td', { class: 'muted', text: '—' }) : h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
   return h('div', { class: 'tbl-wrap' }, h('table', {},
     h('thead', {}, h('tr', {}, ['事業線', '收入', '成本', '損益', withMargin ? '毛利率' : null].filter(Boolean).map(x => h('th', { text: x })))),
     h('tbody', {}, S.lines.map(l => {
       const v = byLine.get(l.id) || { inc: 0, exp: 0 }, pr = v.inc - v.exp;
       return h('tr', { class: 'clickable', onclick: () => goList({ scope: 'biz', line: l.id }) },
-        h('td', { text: `${l.emoji} ${l.name}` }), cell(v.inc, 'inc'), cell(v.exp, 'exp'), cell(pr, '', true),
+        h('td', { text: `${l.emoji} ${l.name}` }), moneyCell(v.inc, 'inc'), moneyCell(v.exp, 'exp'), moneyCell(pr, '', true),
         withMargin ? h('td', { class: 'muted', text: v.inc > 0 ? (Math.round(pr / v.inc * 1000) / 10) + '%' : '—' }) : null);
     }))));
 }
@@ -374,7 +373,7 @@ function accRow(a, bal) {
   const vst = a.type === 'venture' ? ventureStats(a) : null;
   const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : a.type === 'credit' ? cardLine(a) : [a.owner === 'biz' ? '工作室帳戶' : '', S.holdings.some(x => x.pay === a.id) ? '定期定額扣款' : '', a.exclude ? '不計資產' : ''].filter(Boolean).join('，');
   return h('button', { class: 'acc-row', onclick: () => a.type === 'venture' ? goList({ acc: a.id }) : accountSheet(a) },
-    h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
+    accIcon(a),
     h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), sub ? h('div', { class: 'small muted ellip', text: sub }) : null),
     h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) }));
 }

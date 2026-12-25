@@ -97,9 +97,7 @@ function viewCash() {
       row('其他轉出', -cf.othOut, 'exp', '轉到應收應付或其他帳戶'), row('其他轉入', cf.othIn, 'inc'),
       row('投資項目另計的錢（進）', cf.sepIn, 'inc', '例如家人給的投資資金、還款、利息'), row('投資項目另計的錢（出）', -cf.sepOut, 'exp', '轉進投資項目'))));
   // trend
-  let months = [];
-  if (p.mode === 'month') { for (let i = 5; i >= 0; i--) { let y = p.y, m = p.m - i; while (m < 1) { m += 12; y--; } months.push([y, m]); } }
-  else for (let m = 1; m <= 12; m++) months.push([p.y, m]);
+  const months = trendMonths(p);
   const flows = months.map(([y, m]) => cashFlow(monthRange(y, m)));
   const labels = months.map(([, m]) => m + '月');
   const focus = p.mode === 'month' ? months.length - 1 : (() => { const f = fiscalOf(todayStr()); return p.y === f.y ? f.m - 1 : 11; })();

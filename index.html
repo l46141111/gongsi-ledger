@@ -1097,6 +1097,24 @@ function catBars(map, scope, kind, o = {}) {
   return box;
 }
 
+/* 表格的金額格：0 顯示「—」 */
+function moneyCell(v, cls, signed) {
+  if (Math.abs(v) < 0.005) return h('td', { class: 'muted', text: '—' });
+  return h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
+}
+/* 帳戶圖示，工作室的帳戶多一個記號 */
+function accIcon(a) {
+  const biz = a.owner === 'biz';
+  return h('span', { class: 'acc-ic' + (biz ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', biz ? h('span', { class: 'own' }) : null);
+}
+/* 趨勢圖要畫的月份：看月份時是近 6 個月，看年度時是整年 */
+function trendMonths(p) {
+  const months = [];
+  if (p.mode === 'month') { for (let i = 5; i >= 0; i--) { let y = p.y, m = p.m - i; while (m < 1) { m += 12; y--; } months.push([y, m]); } }
+  else for (let m = 1; m <= 12; m++) months.push([p.y, m]);
+  return months;
+}
+
 /* ============ top bar & tabs ============ */
 const PAGE_TITLES = { stocks: '股票與定期定額', lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原', templates: '常用記帳', orders: '訂單', einv: '找漏記的發票' };
 /* ============ icons (inline SVG, constant markup only) ============ */
@@ -1595,13 +1613,12 @@ function bizCard(b, p, list, o = {}) {
   return card;
 }
 function lineTable(byLine, withMargin) {
-  const cell = (v, cls, signed) => Math.abs(v) < 0.005 ? h('td', { class: 'muted', text: '—' }) : h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
   return h('div', { class: 'tbl-wrap' }, h('table', {},
     h('thead', {}, h('tr', {}, ['事業線', '收入', '成本', '損益', withMargin ? '毛利率' : null].filter(Boolean).map(x => h('th', { text: x })))),
     h('tbody', {}, S.lines.map(l => {
       const v = byLine.get(l.id) || { inc: 0, exp: 0 }, pr = v.inc - v.exp;
       return h('tr', { class: 'clickable', onclick: () => goList({ scope: 'biz', line: l.id }) },
-        h('td', { text: `${l.emoji} ${l.name}` }), cell(v.inc, 'inc'), cell(v.exp, 'exp'), cell(pr, '', true),
+        h('td', { text: `${l.emoji} ${l.name}` }), moneyCell(v.inc, 'inc'), moneyCell(v.exp, 'exp'), moneyCell(pr, '', true),
         withMargin ? h('td', { class: 'muted', text: v.inc > 0 ? (Math.round(pr / v.inc * 1000) / 10) + '%' : '—' }) : null);
     }))));
 }
@@ -1683,7 +1700,7 @@ function accRow(a, bal) {
   const vst = a.type === 'venture' ? ventureStats(a) : null;
   const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : a.type === 'credit' ? cardLine(a) : [a.owner === 'biz' ? '工作室帳戶' : '', S.holdings.some(x => x.pay === a.id) ? '定期定額扣款' : '', a.exclude ? '不計資產' : ''].filter(Boolean).join('，');
   return h('button', { class: 'acc-row', onclick: () => a.type === 'venture' ? goList({ acc: a.id }) : accountSheet(a) },
-    h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
+    accIcon(a),
     h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), sub ? h('div', { class: 'small muted ellip', text: sub }) : null),
     h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) }));
 }
@@ -1797,9 +1814,7 @@ function donutCard(map, label, kind) {
 }
 function trendCard() {
   const p = U.period;
-  let months = [];
-  if (p.mode === 'month') { for (let i = 5; i >= 0; i--) { let y = p.y, m = p.m - i; while (m < 1) { m += 12; y--; } months.push([y, m]); } }
-  else for (let m = 1; m <= 12; m++) months.push([p.y, m]);
+  const months = trendMonths(p);
   const sums = months.map(([y, m]) => summarize(inRange(monthRange(y, m))));
   const labels = months.map(([, m]) => m + '月');
   const profit = sums.map(s => r2(s.biz.inc - s.biz.exp));
@@ -2206,7 +2221,7 @@ function openEditor(t0, preset = {}) {
           if (which === 'to') st.to = a.id; else { st.acc = a.id; if (st.to === a.id) st.to = null; fixDefaults(); }
           close(); draw();
         } },
-          h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
+          accIcon(a),
           h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), a.owner === 'biz' ? h('div', { class: 'small muted', text: '工作室帳戶' }) : null),
           h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) }),
           h('span', { class: 'chk-mark', 'aria-hidden': 'true', text: on ? '✓' : '' }));
@@ -2475,13 +2490,12 @@ function viewYear() {
 
   // monthly ledger table
   const tb = h('tbody');
-  const cell = (v, cls, signed) => Math.abs(v) < 0.005 ? h('td', { class: 'muted', text: '—' }) : h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : cls, text: money(v, { sign: !!signed }) });
   months.forEach((s, i) => {
     const prf = s.biz.inc - s.biz.exp;
     tb.append(h('tr', { class: 'clickable' + (y === t.getFullYear() && i === t.getMonth() ? ' cur' : ''), onclick: () => { U.tab = 'home'; U.period = { mode: 'month', y, m: i + 1 }; render(); } },
-      h('td', { text: (i + 1) + ' 月' }), cell(s.biz.inc, 'inc'), cell(s.biz.exp, 'exp'), cell(prf, '', true), cell(s.per.exp, 'exp'), cell(s.per.inc, 'inc')));
+      h('td', { text: (i + 1) + ' 月' }), moneyCell(s.biz.inc, 'inc'), moneyCell(s.biz.exp, 'exp'), moneyCell(prf, '', true), moneyCell(s.per.exp, 'exp'), moneyCell(s.per.inc, 'inc')));
   });
-  tb.append(h('tr', { class: 'total' }, h('td', { text: '全年' }), cell(b.inc, 'inc'), cell(b.exp, 'exp'), cell(pr, '', true), cell(sum.per.exp, 'exp'), cell(sum.per.inc, 'inc')));
+  tb.append(h('tr', { class: 'total' }, h('td', { text: '全年' }), moneyCell(b.inc, 'inc'), moneyCell(b.exp, 'exp'), moneyCell(pr, '', true), moneyCell(sum.per.exp, 'exp'), moneyCell(sum.per.inc, 'inc')));
   wrap.append(h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('span', { class: 'tag', text: '每月總帳' }), h('button', { class: 'link', onclick: () => exportYearCSV(y, months), text: '匯出 CSV' })),
     h('p', { class: 'note small', style: { margin: '2px 0 6px' }, text: '點一列看那個月的明細' }),
@@ -2660,9 +2674,7 @@ function viewCash() {
       row('其他轉出', -cf.othOut, 'exp', '轉到應收應付或其他帳戶'), row('其他轉入', cf.othIn, 'inc'),
       row('投資項目另計的錢（進）', cf.sepIn, 'inc', '例如家人給的投資資金、還款、利息'), row('投資項目另計的錢（出）', -cf.sepOut, 'exp', '轉進投資項目'))));
   // trend
-  let months = [];
-  if (p.mode === 'month') { for (let i = 5; i >= 0; i--) { let y = p.y, m = p.m - i; while (m < 1) { m += 12; y--; } months.push([y, m]); } }
-  else for (let m = 1; m <= 12; m++) months.push([p.y, m]);
+  const months = trendMonths(p);
   const flows = months.map(([y, m]) => cashFlow(monthRange(y, m)));
   const labels = months.map(([, m]) => m + '月');
   const focus = p.mode === 'month' ? months.length - 1 : (() => { const f = fiscalOf(todayStr()); return p.y === f.y ? f.m - 1 : 11; })();
