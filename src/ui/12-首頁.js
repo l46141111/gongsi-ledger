@@ -8,40 +8,63 @@ function viewHome() {
   wrap.append(bookList());
   return wrap;
 }
-/* 本月摘要：全部／工作室／個人，切換後下面的明細也跟著篩選 */
+/* 左藍右橘兩塊：工作室和個人同時看得到，點哪塊就放大哪塊、下面的明細也跟著篩選；再點一次或按「全部」回到兩邊一樣大 */
 function bookSummary() {
   const p = U.period, f = U.f;
   const sum = summarize(inRange(periodRange(p)));
   const sc = f.scope === 'biz' || f.scope === 'per' ? f.scope : 'all';
   const word = p.mode === 'year' ? '今年' : '本月';
+  const setScope = v => { U.duoFrom = sc; f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
+  const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
+  const half = (k, ic, label, txt) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${word}${label} ${txt}`, onclick: () => setScope(sc === k ? 'all' : k) },
+    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + (txt.length > 9 ? ' long' : ''), text: txt }), sparkBars(k));
+  const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
+    half('biz', '🏪', '損益', money(profit, { sign: profit > 0 })), half('per', '🏠', '支出', money(perExp)),
+    sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all'), text: '看全部' }) : null);
+  if (U.duoFrom) { U.duoFrom = null; requestAnimationFrame(() => requestAnimationFrame(() => { duo.className = 'duo ' + sc; })); }
   const inc = sc === 'all' ? sum.biz.inc + sum.per.inc : sum[sc].inc;
   const exp = sc === 'all' ? sum.biz.exp + sum.per.exp : sum[sc].exp;
-  const net = inc - exp;
-  const setScope = v => { f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
-  const card = h('section', { class: 'card book-sum', 'aria-label': word + '摘要' },
-    seg([['per', '個人', 'per'], ['biz', '工作室', 'biz'], ['all', '全部']], sc, setScope, 'wide scope'),
-    h('div', { class: 'bs-label', text: word + (sc === 'biz' ? '損益' : '結餘') }),
-    h('div', { class: 'bs-big ' + (net < 0 ? 'neg' : net > 0 ? 'pos' : ''), text: money(net, { sign: net > 0 }) }),
-    h('div', { class: 'bs-row' },
-      h('span', {}, sc === 'biz' ? '成本' : '支出', h('b', { class: exp ? 'exp' : '', text: money(exp) })),
-      h('span', {}, '收入', h('b', { class: inc ? 'inc' : '', text: money(inc) })),
-      sc === 'biz' && inc > 0 ? h('span', {}, '毛利率', h('b', { text: Math.round(net / inc * 1000) / 10 + '%' })) : null),
-    sc !== 'biz' && sum.invest > 0 ? h('div', { class: 'small muted', style: { marginTop: '4px' }, text: `另外投資 ${money(sum.invest)}（ETF 定期定額這類，不算支出）` }) : null);
-  if (sc === 'all') {
-    const bp = sum.biz.inc - sum.biz.exp;
-    card.append(h('div', { class: 'bs-split' },
-      h('button', { class: 'biz', onclick: () => setScope('biz') }, h('span', { class: 'nm' }, h('span', { class: 'dot biz' }), '工作室', h('small', { text: word + '損益' })), h('b', { class: bp < 0 ? 'neg' : bp > 0 ? 'pos' : '', text: money(bp, { sign: bp > 0 }) })),
-      h('button', { class: 'per', onclick: () => setScope('per') }, h('span', { class: 'nm' }, h('span', { class: 'dot per' }), '個人', h('small', { text: word + '支出' })), h('b', { class: sum.per.exp ? 'exp' : '', text: money(sum.per.exp) }))));
-  }
+  const net = r2(inc - exp);
+  const fig = (k, v, cls) => h('div', {}, h('div', { class: 'k', text: k }), h('div', { class: 'v ' + (cls || ''), text: v }));
+  const card = h('section', { class: 'card book-sum', 'aria-label': word + '摘要' }, h('div', { class: 'figs' },
+    sc === 'biz' ? null : fig(sc === 'all' ? '兩邊合計結餘' : '結餘', money(net, { sign: net > 0 }), net < 0 ? 'neg' : net > 0 ? 'pos' : ''),
+    fig('收入', money(inc), inc ? 'inc' : ''), fig(sc === 'biz' ? '成本' : '支出', money(exp), exp ? 'exp' : ''),
+    sc === 'biz' && inc > 0 ? fig('毛利率', Math.round(net / inc * 1000) / 10 + '%') : null),
+    sc !== 'biz' && sum.invest > 0 ? h('div', { class: 'small muted', style: { marginTop: '8px' }, text: `另外投資 ${money(sum.invest)}（ETF 定期定額這類，不算支出）` }) : null);
+  const months = p.mode === 'month' ? 1 : 12;
   if (sc !== 'biz' && S.budgets.perTotal > 0) {
-    const budget = S.budgets.perTotal * (p.mode === 'month' ? 1 : 12), spent = sum.per.exp;
-    const [, rb] = periodRange(p), td = todayStr();
-    const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < periodRange(p)[0] ? periodRange(p)[0] : td)) / 864e5) + 1;
-    const left = budget - spent;
-    card.append(progress(`個人預算・還剩 ${daysLeft} 天${left > 0 && daysLeft ? `，每天可花 ${money(Math.floor(left / daysLeft))}` : ''}`, spent, budget, 'per'));
+    const budget = S.budgets.perTotal * months, [ra, rb] = periodRange(p), td = todayStr();
+    const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < ra ? ra : td)) / 864e5) + 1;
+    const left = budget - perExp;
+    card.append(budgetBar(left < 0 ? '個人預算超過' : '個人預算還能花', Math.abs(left), left > 0 && daysLeft ? `每天 ${money(Math.floor(left / daysLeft))}` : '',
+      `已花 ${money(perExp)} / ${money(budget)}${daysLeft ? `，還有 ${daysLeft} 天` : ''}`, perExp / budget, left < 0 ? 'var(--alert-bar)' : 'var(--per)', left < 0));
   }
-  if (sc === 'biz' && S.budgets.bizGoal > 0) card.append(progress(p.mode === 'month' ? '本月營收目標' : '年度營收目標', sum.biz.inc, S.budgets.bizGoal * (p.mode === 'month' ? 1 : 12), 'biz'));
-  return card;
+  if (sc === 'biz' && S.budgets.bizGoal > 0) {
+    const goal = S.budgets.bizGoal * months, left = goal - sum.biz.inc;
+    card.append(budgetBar(left > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(left), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
+  }
+  return h('div', { class: 'stack' }, duo, h('div', { style: sc === 'all' ? null : { paddingTop: '20px' } }, card));
+}
+function budgetBar(label, amt, right, sub, ratio, color, over) {
+  return h('div', { class: 'budget' },
+    h('div', { class: 'top' }, h('span', { class: over ? 'alert' : '' }, label, h('b', { text: money(amt) })), right ? h('span', { class: 'muted', text: right }) : null),
+    h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%', background: color } })),
+    h('div', { class: 'small muted', text: sub }));
+}
+/* 色塊底下的小長條：工作室是每天收入，個人是每天支出（看整年時改成每個月） */
+function sparkBars(k) {
+  const p = U.period, year = p.mode === 'year', kind = k === 'biz' ? 'income' : 'expense', [a, b] = periodRange(p), vals = new Map();
+  if (year) for (let i = 1; i <= 12; i++) vals.set(i, 0); else for (let d = a, g = 0; d <= b && g < 40; d = addDays(d, 1), g++) vals.set(d, 0);
+  for (const t of inRange([a, b])) {
+    if (t.type !== kind || scopeOf(t) !== k || sepOf(t) || isInvest(t)) continue;
+    const key = year ? fiscalOf(t.date).m : t.date; if (vals.has(key)) vals.set(key, vals.get(key) + t.amount);
+  }
+  const max = Math.max(...vals.values()), n = vals.size, td = todayStr(), f = fiscalOf(td), cur = year ? (f.y === p.y ? f.m : 0) : td;
+  const svg = sv('svg', { class: 'spark', viewBox: `0 0 ${n} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  if (max <= 0 || S.settings.hide) return svg;
+  let i = 0;
+  for (const [key, v] of vals) { const ht = v > 0 ? Math.max(5, v / max * 100) : 2.5; svg.append(sv('rect', { x: i + .1, y: 100 - ht, width: .8, height: ht, class: key === cur ? 'now' : null })); i++; }
+  return svg;
 }
 function bookList() {
   const f = U.f, p = U.period;
@@ -71,7 +94,7 @@ function bookList() {
       exp ? h('span', {}, '，支出 ', h('b', { class: 'exp', text: money(exp) })) : null,
       f.day ? h('button', { class: 'link', style: { marginLeft: '8px' }, onclick: () => { f.day = null; again(); }, text: `只看 ${f.day.slice(5).replace('-', '/')} ✕` }) : null));
   }
-  if (!list.length) wrap.append(h('div', { class: 'empty', text: S.txns.length ? (f.cat || f.acc || f.q || f.line || f.day ? '沒有符合條件的記錄' : '這段期間還沒有記錄，按右下角「記一筆」開始。') : '還沒有任何記錄' }));
+  if (!list.length) wrap.append(h('div', { class: 'empty', text: S.txns.length ? (f.cat || f.acc || f.q || f.line || f.day ? '沒有符合條件的記錄' : '這段期間還沒有記錄，按下面中間的「＋」記一筆。') : '還沒有任何記錄' }));
   let cur = null, group = null;
   for (const t of list) {
     if (t.date !== cur) {
@@ -81,7 +104,7 @@ function bookList() {
       const dexp = dayList.filter(x => x.type === 'expense' && !sepOf(x) && !isInvest(x)).reduce((sm, x) => sm + x.amount, 0);
       const dinc = dayList.filter(x => x.type === 'income' && !sepOf(x)).reduce((sm, x) => sm + x.amount, 0);
       wrap.append(h('div', { class: 'day-head' },
-        h('span', { text: `${d.getMonth() + 1}/${d.getDate()} 週${'日一二三四五六'[d.getDay()]}` }),
+        h('span', {}, h('span', { class: 'dn', text: `${d.getMonth() + 1}/${d.getDate()}` }), `週${'日一二三四五六'[d.getDay()]}`),
         h('span', { class: 'tnum' }, dinc ? h('span', { class: 'inc', text: '收 ' + money(dinc) }) : null, dexp ? h('span', { class: 'exp', text: '支 ' + money(dexp) }) : null)));
       group = h('div', { class: 'group' }); wrap.append(group);
     }

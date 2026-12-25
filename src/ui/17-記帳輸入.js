@@ -273,6 +273,7 @@ function openEditor(t0, preset = {}) {
   }
   function draw() {
     scroll.replaceChildren();
+    root.dataset.scope = st.type === 'transfer' ? '' : st.scope;
     if (preset.fixed) scroll.append(h('div', { class: 'dca-box', style: { marginTop: 0 } },
       seg([['monthly', '每月'], ['weekly', '每週'], ['yearly', '每年']], st.rep, v => { st.rep = v; draw(); }, 'wide'),
       h('div', { style: { height: '8px' } }),

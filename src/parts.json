@@ -7,6 +7,7 @@
     "styles/03-記帳輸入樣式.css",
     "shell/04-畫面外框.html",
     "core/05-開頭.js",
+    "art/06-線條圖示.js",
     "core/06-共用工具.js",
     "core/07-狀態.js",
     "core/08-存檔.js",

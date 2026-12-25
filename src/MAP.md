@@ -5,18 +5,19 @@
 | 檔案 | KB | 裡面的段落 |
 | --- | --- | --- |
 | shell/01-開頭.html | 1 |  |
-| styles/02-主要樣式.css | 24 | top bar；layout；category bars；accounts；transactions；filters；calendar；buttons；settings；tab bar & add button；記帳本 / 錢包 summary；圖表分析；sheet |
-| styles/03-記帳輸入樣式.css | 11 | editor；charts；tables；photos；lock |
+| styles/02-主要樣式.css | 27 | top bar；layout；category bars；accounts；transactions；filters；calendar；buttons；settings；tab bar & add button；記帳本 / 錢包：左藍右橘的兩塊；圖表分析；sheet |
+| styles/03-記帳輸入樣式.css | 12 | editor；charts；tables；photos；lock |
 | shell/04-畫面外框.html | 1 |  |
 | core/05-開頭.js | 1 |  |
-| core/06-共用工具.js | 5 | helpers |
+| art/06-線條圖示.js | 45 | 圖示：取代手機內建的 emoji |
+| core/06-共用工具.js | 4 | helpers |
 | core/07-狀態.js | 9 | state |
 | core/08-存檔.js | 6 | persistence (IndexedDB, stays on… |
 | core/09-索引與計算.js | 11 | indexes & math；recurring；UI primitives |
 | ui/10-圖表元件.js | 7 | charts；top bar & tabs |
-| art/11-圖示與常數.js | 9 | icons (inline SVG, constant mark…；render |
-| ui/12-首頁.js | 7 | HOME |
-| logic/13-公私往來.js | 32 | 公私往來: how much studio money is s… |
+| art/11-圖示與常數.js | 11 | 介面圖示（Phosphor Icons，MIT；on 開頭的是選…；render |
+| ui/12-首頁.js | 9 | HOME |
+| logic/13-公私往來.js | 33 | 公私往來: how much studio money is s… |
 | ui/14-圖表分析.js | 8 | 圖表分析 |
 | ui/15-單筆記錄列.js | 5 | transaction row |
 | ui/16-記錄清單.js | 7 | LIST |

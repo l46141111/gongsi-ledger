@@ -2,8 +2,8 @@
 function viewCharts() {
   const ct = U.chartTab || 'exp';
   const wrap = h('div', { class: 'stack' });
-  wrap.append(h('div', { class: 'chart-tabs' }, [['exp', '支出'], ['inc', '收入'], ['trend', '趨勢'], ['cash', '現金流'], ['year', '年度總帳']].map(([k, l]) =>
-    h('button', { class: 'chip' + (ct === k ? ' on' : ''), onclick: () => { U.chartTab = k; render(); }, text: l }))));
+  wrap.append(h('div', { class: 'hero tabs' }, h('div', { class: 'chart-tabs' }, [['exp', '支出'], ['inc', '收入'], ['trend', '趨勢'], ['cash', '現金流'], ['year', '年度總帳']].map(([k, l]) =>
+    h('button', { class: 'chip' + (ct === k ? ' on' : ''), onclick: () => { U.chartTab = k; render(); }, text: l })))));
   if (ct === 'cash') { wrap.append(viewCash()); return wrap; }
   if (ct === 'year') { wrap.append(viewYear()); return wrap; }
   if (ct === 'trend') { wrap.append(trendCard()); return wrap; }
