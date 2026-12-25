@@ -386,7 +386,7 @@ function stocksCard() {
       x.set && x.valueL != null ? h('td', {}, h('div', { text: amt(x, x.valueL) }), h('div', { class: 'small muted', text: amt(x, x.costL) })) : h('td', { class: 'muted', text: '—' }),
       x.set && x.plL != null ? h('td', {}, h('div', { class: sgn(x.plL), text: amt(x, x.plL, true) }), x.ret != null ? h('div', { class: 'small ' + (sgn(x.ret) || 'muted'), text: pct(x.ret, true, 2) }) : null)
         : h('td', {}, h('span', { class: 'small link', text: x.set ? '—' : '填庫存' }))))))));
-  if (all.some(([hd, x]) => x.set && !x.us)) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: '台股損益已先扣掉賣出時的手續費 0.1425% 和證交稅，跟元大的算法一樣。美股用美元，上面的合計用今天的匯率換成台幣。' }));
+  if (all.some(([, x]) => x.set && !x.us)) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: '台股損益已先扣掉賣出時的手續費 0.1425% 和證交稅，跟元大的算法一樣。美股用美元，上面的合計用今天的匯率換成台幣。' }));
   const qs = all.map(([, x]) => x.q).filter(Boolean), fx = S.quotes.FX_USDTWD;
   const whens = [...new Set(all.map(([hd, x]) => x.q && x.q.when ? `${hd.sym} ${x.q.when}` : null).filter(Boolean))];
   const info = [];

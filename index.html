@@ -22,14 +22,13 @@
   color-scheme:light;
   --paper:#ECEFF3;--surface:#fff;--surface-2:#F3F5F8;--surface-3:#E3E7ED;
   --ink:#1A2030;--ink-2:#5E6677;--hair:#DCE0E7;--axis:#B9C0CC;
-  --text:var(--ink);--text-2:var(--ink-2);--bg:var(--paper);
+  --text:var(--ink);--text-2:var(--ink-2);
   --biz:#257de0;--per:#f47230;--biz-wash:rgba(37,125,224,.11);--per-wash:rgba(244,114,48,.13);
-  --biz-deep:#173E8C;--per-deep:#A9411A;
   --red:#D1263B;--red-bar:#E5484D;--green:#13834A;--green-bar:#2EAA5E;
   --gain:var(--red);--gain-bar:var(--red-bar);--loss:var(--green);--loss-bar:var(--green-bar);
-  --pos:var(--gain);--neg:var(--loss);--danger:#C42B2C;--alert:#B86E00;--alert-bar:#E8A21A;
+  --danger:#C42B2C;--alert:#B86E00;--alert-bar:#E8A21A;
   --band:#1F2A5A;--band-2:#2B3B82;
-  --accent:var(--ink);--accent-ink:#fff;--warn:#9a6400;
+  --accent:var(--ink);--accent-ink:#fff;
   --num:"Barlow SC","SF Pro Display",system-ui,sans-serif;
   --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
   --r-card:16px;--r-ctl:12px;
@@ -41,7 +40,7 @@
   --biz:#338ced;--per:#e76624;--biz-wash:rgba(51,140,237,.18);--per-wash:rgba(231,102,36,.2);
   --red:#FF6B6B;--red-bar:#F0555A;--green:#4CD07D;--green-bar:#38B96A;
   --danger:#eb6263;--alert:#F5B03A;--alert-bar:#E8A21A;--band:#141A30;--band-2:#1C2547;
-  --accent-ink:#10131A;--warn:#fbb315;--cg-ink:#8DBBF5;
+  --accent-ink:#10131A;--cg-ink:#8DBBF5;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 .cg{display:inline-flex;width:1.15em;height:1.15em;vertical-align:-.2em;color:var(--cg-ink,#173E8C);--cg-fill:var(--biz-wash)}
@@ -176,7 +175,6 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .banner.bk{gap:8px}
 .banner.bk .btn{min-height:44px}
 .li-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left}
-.acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash)}
 .acc-ic .own{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:var(--biz);border:2px solid var(--surface)}
@@ -220,8 +218,6 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .chip.on{background:var(--ink);color:var(--accent-ink);border-color:var(--ink)}
 .chip.on .dot{box-shadow:0 0 0 2px var(--surface)}
 .searchbox{display:flex;gap:8px;align-items:center;margin:2px 0 8px}
-.summary{display:flex;gap:16px;font-size:13px;color:var(--ink-2);padding:6px 4px 0;flex-wrap:wrap;align-items:baseline}
-.summary b{color:var(--ink);font-family:var(--num);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;margin-left:3px}
 
 /* ---------- calendar ---------- */
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -3673,7 +3669,7 @@ function stocksCard() {
       x.set && x.valueL != null ? h('td', {}, h('div', { text: amt(x, x.valueL) }), h('div', { class: 'small muted', text: amt(x, x.costL) })) : h('td', { class: 'muted', text: '—' }),
       x.set && x.plL != null ? h('td', {}, h('div', { class: sgn(x.plL), text: amt(x, x.plL, true) }), x.ret != null ? h('div', { class: 'small ' + (sgn(x.ret) || 'muted'), text: pct(x.ret, true, 2) }) : null)
         : h('td', {}, h('span', { class: 'small link', text: x.set ? '—' : '填庫存' }))))))));
-  if (all.some(([hd, x]) => x.set && !x.us)) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: '台股損益已先扣掉賣出時的手續費 0.1425% 和證交稅，跟元大的算法一樣。美股用美元，上面的合計用今天的匯率換成台幣。' }));
+  if (all.some(([, x]) => x.set && !x.us)) card.append(h('div', { class: 'small muted', style: { marginTop: '6px' }, text: '台股損益已先扣掉賣出時的手續費 0.1425% 和證交稅，跟元大的算法一樣。美股用美元，上面的合計用今天的匯率換成台幣。' }));
   const qs = all.map(([, x]) => x.q).filter(Boolean), fx = S.quotes.FX_USDTWD;
   const whens = [...new Set(all.map(([hd, x]) => x.q && x.q.when ? `${hd.sym} ${x.q.when}` : null).filter(Boolean))];
   const info = [];
