@@ -24,7 +24,7 @@ function openEditor(t0, preset = {}) {
   st.ven = src ? (src.ven || null) : (preset.ven || null);
   st.noSettle = !!(src ? src.noSettle : preset.noSettle);
   st.remindOf = t0 ? (t0.remindOf || null) : (preset.remindOf || null);
-  st.inv = t0 ? (t0.inv || null) : (preset.inv || null);
+  st.inv = t0 ? t0.inv || null : null;   // 以前補記發票留下的號碼，編輯時不要弄丟
   st.line = src && src.type !== 'transfer' && scopeOf(src) === 'biz' ? lineOf(src) : (preset.line || (lineIdx.has(S.settings.lastLine) ? S.settings.lastLine : (S.lines[0] || {}).id));
   let photos = t0 && t0.photos ? t0.photos.slice() : [];
   const added = [], removed = [];
@@ -406,7 +406,6 @@ function openEditor(t0, preset = {}) {
         t.dcaEst = { planned: dcaPlanned(t0) || t0.amount, day: (t0.dcaEst && t0.dcaEst.day) || t.date, px: m.px, fee: m.fee, shares: m.shares, est: false };
       } else if (t.amount !== t0.amount) { t.dcaEst = Object.assign({ planned: dcaPlanned(t0) || t0.amount }, t0.dcaEst || {}, { est: false }); if (hold && hold.mkt === 'us') delete t.usd; }
     }
-    if (t0 && t0.batch && (t0.ed || ['type', 'amount', 'acc', 'to', 'cat', 'note', 'date', 'line'].some(k => (t[k] ?? null) !== (t0[k] ?? null)))) t.ed = 1;   // 撤銷匯入時，改過的要留著
     if (t0) { const i = S.txns.findIndex(x => x.id === t0.id); if (i >= 0) S.txns[i] = t; } else S.txns.push(t);
     if (instR) S.recurring.push(instR);
     S.settings.last[lastKey()] = st.acc; if (st.type !== 'transfer') S.settings.lastScope = st.scope;

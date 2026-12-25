@@ -106,4 +106,4 @@ function catBars(map, scope, kind, o = {}) {
 }
 
 /* ============ top bar & tabs ============ */
-const PAGE_TITLES = { stocks: '股票與定期定額', lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', import: '匯入 Money+', backup: '備份與還原', templates: '常用記帳', orders: '訂單', einv: '找漏記的發票' };
+const PAGE_TITLES = { stocks: '股票與定期定額', lines: '工作室事業線', annual: '年度固定支出', accounts: '帳戶', categories: '類別', budget: '預算與存錢目標', recurring: '固定收支', backup: '備份與還原', templates: '常用記帳', orders: '訂單' };

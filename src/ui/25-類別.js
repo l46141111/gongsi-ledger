@@ -12,7 +12,7 @@ function viewCategories() {
     h('button', { class: 'icon-btn', 'aria-label': '上移', onclick: () => { swapOrder(cats, i, i - 1); save(); render({ keep: true }); }, text: '↑' }),
     h('button', { class: 'icon-btn', 'aria-label': '下移', onclick: () => { swapOrder(cats, i, i + 1); save(); render({ keep: true }); }, text: '↓' }))) : h('div', { class: 'empty', text: '沒有類別' })));
   wrap.append(h('button', { class: 'btn block primary', onclick: () => editCategory(null, scope, kind), text: '＋ 新增類別' }));
-  wrap.append(h('p', { class: 'note small', text: '公私是跟著類別走的：把類別移到另一邊，它底下的記錄會一起移過去。匯入後如果有重複的類別，可以用「合併到」整理。' }));
+  wrap.append(h('p', { class: 'note small', text: '公私是跟著類別走的：把類別移到另一邊，它底下的記錄會一起移過去。如果有重複的類別，可以用「合併到」整理。' }));
   return wrap;
 }
 function editCategory(c, scope, kind) {

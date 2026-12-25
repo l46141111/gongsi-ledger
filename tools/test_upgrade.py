@@ -42,11 +42,16 @@ SEED = '''async (seed) => {
   S.goals.push({ id: 'g1', name: '目標', target: 30000, acc: S.accounts[0].id });
   S.budgets.perTotal = 20000; S.budgets.cat[cat('per', 'expense')[0].id] = 6000;
   S.holdings.push({ id: 'h1', sym: 'VOO', name: 'VOO', mkt: 'us', acc: S.accounts[1].id, base: { shares: 1.2345, cost: 600, cur: 'USD', date: day(300) }, dca: { on: true, amount: 3000, days: [14, 28], fee: 0, dp: 4 } });
+  // 以前從 Money+ 匯入的、補記發票的：功能在 2.17.0 拿掉了，帳要留著
+  for (let i = 10; i < 30; i++) S.txns[i].batch = 'b1';
+  S.imports.push({ id: 'b1', at: 1e12, file: 'mp.csv', count: 20, createdAcc: [], createdCat: [], ed: 1 });
+  S.txns[11].type = 'expense'; S.txns[11].to = null; S.txns[11].cat = cat('per', 'expense')[0].id; S.txns[11].note = '以前匯入的'; S.txns[11].inv = 'AB00000000';
+  S.einv = { at: 1, name: 'x.csv', list: [{ no: 'AB00000000', date: day(3), store: '測試店', amt: 100, items: [] }], skip: [] };
   await G.flush();
 }'''
 SNAP = '''() => { const G = window.__gongsi, S = JSON.parse(JSON.stringify(G.S)); const m = {};
   for (const t of S.txns) { const k = t.date.slice(0, 7) + t.type; m[k] = Math.round(((m[k] || 0) + t.amount) * 100) / 100; }
-  return { txns: S.txns, accounts: S.accounts, categories: S.categories, recurring: S.recurring, annual: S.annual, goals: S.goals, budgets: S.budgets, lines: S.lines, rules: S.rules, holdings: S.holdings, months: m, settle: JSON.stringify(G.settlement()), owed: S.accounts.map(a => a.type === 'credit' ? JSON.stringify(G.cardOwed(a)) : ''), v: S.v } }'''
+  return { txns: S.txns, accounts: S.accounts, categories: S.categories, recurring: S.recurring, annual: S.annual, goals: S.goals, budgets: S.budgets, lines: S.lines, rules: S.rules, imports: S.imports, einv: S.einv, holdings: S.holdings, months: m, settle: JSON.stringify(G.settlement()), owed: S.accounts.map(a => a.type === 'credit' ? JSON.stringify(G.cardOwed(a)) : ''), v: S.v } }'''
 
 def serve(d):
     class H(http.server.SimpleHTTPRequestHandler):
@@ -83,7 +88,7 @@ async def main():
         put_new(site); await pg.reload(); await pg.wait_for_function('window.__gongsi && window.__gongsi.S'); await pg.wait_for_timeout(800)
         v1 = await ver(); new = await pg.evaluate(SNAP); print(f'── 原地升級 {v0} → {v1}')
         def same(tag, a, c):
-            for k in ['txns', 'accounts', 'categories', 'recurring', 'annual', 'goals', 'budgets', 'lines', 'rules', 'months', 'settle', 'owed']:
+            for k in ['txns', 'accounts', 'categories', 'recurring', 'annual', 'goals', 'budgets', 'lines', 'rules', 'imports', 'einv', 'months', 'settle', 'owed']:
                 check(f'{tag}：{k} 沒變', a[k] == c[k], json.dumps([a[k], c[k]], ensure_ascii=False)[:300])
         same('升級', old, new)
         n = await pg.evaluate("async () => { let n = 0; for (let i = 0; i < 3; i++) if (await window.__gongsi.idbGet('img:p' + i)) n++; return n; }"); check('升級：憑證照片都在', n == 3, n)
@@ -193,34 +198,18 @@ async def main():
         await type_pin('#lock .pinpad', '1357'); await p4.wait_for_timeout(300); check('舊密碼打不開了', await p4.locator('#lock').count() == 1)
         for _ in range(4): await p4.locator('#lock').get_by_role('button', name='⌫').click()
         await type_pin('#lock .pinpad', '2468'); await p4.wait_for_timeout(300); check('新密碼打得開', await p4.locator('#lock').count() == 0)
-        # 9. 撤銷匯入：匯入後改過的留下來，其他刪掉
-        print('── 撤銷匯入')
-        c5 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block'); await c5.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())
-        p5 = await c5.new_page(); p5.on('pageerror', lambda e: errs.append(str(e))); said = []
-        p5.on('dialog', lambda d: (said.append(d.message), asyncio.ensure_future(d.accept())))
-        await p5.goto(url); await p5.wait_for_function('window.__gongsi && window.__gongsi.S'); await p5.evaluate(SEED, 5); await p5.reload(); await p5.wait_for_function('window.__gongsi && window.__gongsi.S'); await p5.wait_for_timeout(500)
-        n5 = await p5.evaluate('() => window.__gongsi.S.txns.length'); csv = tmp / 'mp.csv'
-        csv.write_text('日期,類型,金額,帳戶,分類,備註\n' + ''.join(f'2026/06/{i + 1:02d},支出,{100 + i},測試錢包,測試類別,匯入{i}\n' for i in range(8)), encoding='utf-8-sig')
-        go5 = lambda s: p5.evaluate("s => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = s; G.render(); }", s)
-        async def bring():
-            await go5('import'); await p5.locator('input[type=file][accept*=csv]').set_input_files(str(csv)); await p5.get_by_role('button', name='匯入 8 筆').click(); await p5.wait_for_timeout(400); await p5.get_by_role('button', name='稍後再校正').click()
-        async def undo5():
-            said.clear(); await go5('import'); await p5.get_by_role('button', name='撤銷', exact=True).first.click(); await p5.wait_for_timeout(400)
-        left = lambda: p5.evaluate("() => window.__gongsi.S.txns.filter(t => /^匯入/.test(t.note) || t.note === '改備註').map(t => [t.note, t.batch, t.ed || 0, t.amount])")
-        await bring(); check('匯入 8 筆', await p5.evaluate('() => window.__gongsi.S.txns.length') == n5 + 8)
-        async def edit(note, new):   # 打開編輯畫面，改備註（或原樣）存回去
-            await p5.evaluate("n => { const G = window.__gongsi; G.U.tab = 'home'; G.U.page = null; G.render(); G.openEditor(G.S.txns.find(t => t.note === n)); }", note); await p5.wait_for_timeout(350)
-            if new: await p5.get_by_label('備註', exact=True).fill(new)
-            await p5.get_by_role('button', name='儲存變更').click(); await p5.wait_for_timeout(400)
-        await edit('匯入0', '改備註'); await edit('匯入1', None)
-        st = {x[0]: x[2] for x in await left()}; check('只有真的改過的才有記號', st['改備註'] == 1 and st['匯入1'] == 0, st)
-        await p5.evaluate("() => { const f = n => window.__gongsi.S.txns.find(t => t.note === n); f('匯入2').photos = ['zz']; }")
-        await undo5(); L = await left(); check('撤銷匯入：改過的 2 筆留下、其他 6 筆刪掉、原本的記錄沒少', sorted(x[0] for x in L) == ['匯入2', '改備註'] and all(x[1] is None and x[2] == 0 for x in L) and await p5.evaluate('() => window.__gongsi.S.txns.length') == n5 + 2, L)
-        check('確認視窗寫對筆數', '刪除這次匯入的 6 筆' in said[0] and '改過的 2 筆會留下來' in said[0] and '認不出來' not in said[0], said)
-        check('留下的記錄用到的帳戶、類別還在', await p5.evaluate("() => { const S = window.__gongsi.S; return S.txns.every(t => S.accounts.some(a => a.id === t.acc) && (!t.cat || S.categories.some(c => c.id === t.cat))); }"))
-        await p5.evaluate("() => { const S = window.__gongsi.S; S.txns = S.txns.filter(t => !/^匯入|改備註/.test(t.note)); }")
-        await bring(); await p5.evaluate("() => { delete window.__gongsi.S.imports.at(-1).ed; }"); await undo5()
-        check('更早以前的匯入：先講明認不出來，沒改過的照舊刪光', '認不出來' in said[0] and await p5.evaluate('() => window.__gongsi.S.txns.length') == n5, said)
+        # 9. 發票、Money+ 匯入拿掉了：以前匯入的帳要留著，照樣能改
+        print('── 拿掉發票和 Money+ 匯入')
+        c5 = await b.new_context(viewport={'width': 360, 'height': 640}, service_workers='block'); await c5.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())
+        p5 = await c5.new_page(); p5.on('pageerror', lambda e: errs.append(str(e))); ready5 = lambda: p5.wait_for_function('window.__gongsi && window.__gongsi.S')
+        await p5.goto(url); await ready5()
+        await p5.evaluate("() => { const G = window.__gongsi; G.U.tab = 'home'; G.U.page = null; G.render(); }"); first = await p5.locator('#view').inner_text()
+        await p5.evaluate(SEED, 5); await p5.reload(); await ready5(); await p5.wait_for_timeout(500); n5 = await p5.evaluate('() => window.__gongsi.S.txns.length')
+        await p5.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = null; G.render(); }"); more = await p5.locator('#view').inner_text(); await p5.screenshot(path=str(ROOT / '.shots' / 'more.png'), full_page=True)
+        check('第一次打開和「更多」都沒有發票、Money+', not re.search('發票|Money', first + more), first[:200])
+        await p5.evaluate("() => { const G = window.__gongsi; G.U.tab = 'home'; G.render(); G.openEditor(G.S.txns.find(t => t.note === '以前匯入的')); }"); await p5.wait_for_timeout(350)
+        await p5.get_by_label('備註', exact=True).fill('改備註'); await p5.get_by_role('button', name='儲存變更').click(); await p5.wait_for_timeout(400)
+        t5 = await p5.evaluate("() => window.__gongsi.S.txns.find(t => t.note === '改備註')"); check('以前匯入的帳改得動，筆數沒變，來源記號還在', t5 and t5['batch'] == 'b1' and t5['inv'] == 'AB00000000' and await p5.evaluate('() => window.__gongsi.S.txns.length') == n5, t5)
         # 8. 提醒按得掉、公司帳結得清
         print('── 提醒和公司帳')
         c6 = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, service_workers='block', accept_downloads=True); await c6.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort())

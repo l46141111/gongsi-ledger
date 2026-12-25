@@ -245,8 +245,7 @@ function onboardCard() {
     h('h2', { text: '開始使用' }),
     h('p', { class: 'note', text: '每一筆都分成「工作室」或「個人」。記帳本會分開顯示工作室損益和個人支出，帳戶餘額照實計算。資料只存在這支手機裡，記得定期備份。' }),
     h('div', { class: 'row-btns' },
-      h('button', { class: 'btn primary', onclick: () => { U.page = 'import'; render(); }, text: '匯入 Money+ 舊帳' }),
-      h('button', { class: 'btn', onclick: () => { U.page = 'accounts'; render(); }, text: '先設定帳戶餘額' })));
+      h('button', { class: 'btn primary', onclick: () => { U.page = 'accounts'; render(); }, text: '先設定帳戶餘額' })));
 }
 function backupBanner() {
   if (S.txns.length < 5) return null;

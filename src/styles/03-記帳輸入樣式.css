@@ -92,13 +92,6 @@ tr.clickable{cursor:pointer}
 tr.clickable:active{background:var(--surface-2)}
 tr.cur td:first-child{font-weight:700}
 
-/* ---------- import ---------- */
-.rule{background:var(--surface-2);border-radius:12px;padding:10px;margin-bottom:8px}
-.rule .fgrid input{background:var(--surface)}
-.rule-res{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
-.rule-res input{flex:1;min-width:120px;background:var(--surface)}
-.mini-table td,.mini-table th{padding:4px 6px;font-size:12px;font-family:inherit}
-
 /* ---------- photos ---------- */
 .photos{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px}
 .ph{position:relative;flex:none;width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--surface-2)}
