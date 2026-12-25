@@ -86,8 +86,8 @@ function forgotPin(L, box, unlock) {
     wipeBtn.disabled = false;
   }, text: '1. 存下備份檔' });
   const wipeBtn = h('button', { class: 'btn block danger', style: { marginTop: '8px' }, disabled: true, onclick: async () => {
-    if (!confirm('備份檔已經存好了嗎？接下來會清除這支手機上的全部資料。')) return;
-    await idbClearExcept([]); S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
+    if (!confirm('備份檔已經存好了嗎？接下來會清除這支手機上的全部資料。' + (AB ? '自動備份也會關掉，要有備份網址和密碼才接得回來。' : ''))) return;
+    await abForget(); await idbClearExcept([]); S = defaultState(); await flush(); pane.remove(); unlock(); U.tab = 'settings'; U.page = 'backup'; render();
   }, text: '2. 清除這支手機上的資料' });
   const pane = h('div', { id: 'forgot' }, h('div', { class: 'card' },
     h('h2', { text: '忘記密碼' }),

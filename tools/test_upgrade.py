@@ -76,7 +76,7 @@ async def main():
         old = await pg.evaluate(SNAP); ver = lambda: pg.evaluate("() => fetch('sw.js').then(r => r.text()).then(t => t.match(/gongsi-v([\\d.]+)/)[1])")
         v0 = await ver(); check(f'舊版 {v0} 造好假資料（{len(old["txns"])} 筆，含照片、固定收支、美股）', len(old['txns']) >= 600)
         await pg.evaluate("() => { const G = window.__gongsi; G.U.tab = 'settings'; G.U.page = 'backup'; G.render(); }")
-        async with pg.expect_download() as dl: await pg.get_by_text('匯出備份檔').click()
+        async with pg.expect_download() as dl: await pg.get_by_role('button', name=re.compile('匯出備份檔|備份到 iPhone')).click()   # 2.14 改了名字
         bak = tmp / 'old.json'; await (await dl.value).save_as(bak); await pg.wait_for_timeout(400); old = await pg.evaluate(SNAP)
 
         # 1. 原地升級

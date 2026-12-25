@@ -1,6 +1,6 @@
 /* ============ 備份檔加密 ============
    忘記密碼時存的「上鎖備份檔」用密碼加密（PBKDF2 → AES-GCM）。
-   2.14 起沒有 GitHub 雲端備份了（Wei 2026/12/25 說不要）；以前存在 GitHub 的 ledger.json 還是可以用「從備份檔還原」讀回來。 */
+   自動備份（28-自動備份.js）也用這一套。2.14 起沒有 GitHub 雲端備份了（Wei 2026/12/25 說不要）；以前存在 GitHub 的 ledger.json 還是可以用「從備份檔還原」讀回來。 */
 const CLOUD_ITER = 310000;
 const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
@@ -62,6 +62,7 @@ async function boot() {
   if (!readOnly && usN() > us0) snapshot('美股定期定額補算前', false, pre);
   autoSettleZero();
   render();
+  if (readOnly) abReady = true; else abLoad();
   autoQuotes(0);
   setTimeout(checkUpdate, 1500);
   if (!readOnly) { for (const k of ['cloud:cfg', 'cloud:key']) idbDel(k).catch(() => {}); setTimeout(() => dailySnapshot(pre), 3000); }   // 舊版雲端備份留下的 GitHub 金鑰，不留在手機
@@ -75,6 +76,6 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, U, render, cloudSeal, cloudDeriveKey, reminders: () => { reindex(); return reminders(); }, orderGain, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch };
+window.__gongsi = { get S() { return S; }, get AB() { return AB; }, abBackup, abRestore, abFetch, U, render, cloudSeal, cloudDeriveKey, reminders: () => { reindex(); return reminders(); }, orderGain, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch };
 boot();
 })();

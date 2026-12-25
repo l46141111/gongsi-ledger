@@ -89,7 +89,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
   - `sw.js` 的 `VERSION`（格式是 `gongsi-v2.12.0`）
 - 改了功能或操作方式，就更新 README 裡對應的段落（寫給一般使用者看的操作手冊，很長，用標題找到那一段就好，不要整份讀）。
 - 新版做好、放上試玩頁之後，用按鈕問她要不要發佈（「發佈」／「先不要」），不要叫她打字回覆。她 2026/12/25 說：「你每次版本更新完後 給我選項按鈕 我會用按的 有問題的我會直接跟你說」。她按「發佈」就等於說「可以發佈」，只算那一版。
-- 發版前跑 `python tools/test_upgrade.py`：用假資料測升級、備份還原、訂單，全部要打勾。
+- 發版前跑 `python tools/test_upgrade.py`：用假資料測升級、備份還原、訂單，全部要打勾。動到備份或存檔再跑 `python tools/test_backup.py`。
 
 ## 資料安全（最重要）
 
@@ -97,7 +97,8 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 - 手機一時讀不到資料時，App 會先停止存檔，**絕對不能把空白的資料蓋上去**。
 - 備份檔包含憑證照片。改資料格式時要寫升級程式，並且測試舊的備份檔還原得回來。
 - 匯入、修正檔、刪除都要能復原。
-- 資料**不能上傳到任何伺服器**，沒有例外。GitHub 雲端備份在 2.14.0 拿掉了（Wei 2026/12/25 說不想備份到 GitHub），不要再加回來或建議她開。備份靠她按「備份到 iPhone」存進「檔案」或 iCloud（網頁 App 不能自動寫入 iCloud）。
+- 資料只能去一個地方：**她自己的備份空間**（`backup-space/`，Cloudflare Workers 加 KV），而且一定先在手機上加密。她 2026/12/25 說不想手按、要連網就自動備份，也說「不要花奇怪的錢」，所以只用不綁卡、超量只會停掉的免費方案。除此之外不能上傳到任何伺服器。
+- GitHub 雲端備份在 2.14.0 拿掉了（Wei 2026/12/25 說不想備份到 GitHub），不要再加回來或建議她開。「備份到 iPhone」留著當第二層保險。
 - 這個 repo 是 public 的，**README、註解、測試都不能寫她真實的金額、帳戶或帳目**，舉例一律用編的數字。
 - 手機快照存在 IndexedDB 的 `snap:*`，會動到大量資料的操作之前先呼叫 `snapshot()`。
 
@@ -109,5 +110,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 | `sw.js` | 離線快取 |
 | `manifest.webmanifest`、`icons/` | 加到主畫面用的名稱和圖示 |
 | `tools/test_upgrade.py` | 發版前的升級、還原、訂單測試（假資料） |
+| `backup-space/` | 自動備份空間的程式。App 裡的「建立備份空間」按鈕會從 `main` 的這個資料夾部署，不能搬走或改名 |
+| `tools/test_backup.py`、`tools/backup-space-local.mjs` | 自動備份的測試（假資料，不連網） |
 | `fonts/` | 數字用的 Barlow Semi Condensed 字型（OFL 授權） |
 | `quotes-symbols.json`、`scripts/quotes.mjs`、`.github/workflows/quotes.yml` | 用 GitHub Actions 定時抓股價，存到 `quotes` 分支的 `quotes.json` 給 App 讀（這個分支不能刪） |

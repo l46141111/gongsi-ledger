@@ -249,6 +249,11 @@ function onboardCard() {
 }
 function backupBanner() {
   if (S.txns.length < 5) return null;
+  if (!abReady) return null;
+  if (AB) return !abLate() || (S.settings.bkSnooze || 0) > Date.now() ? null : h('div', { class: 'banner bk' },
+    h('div', { class: 'grow' }, h('b', { text: '自動備份停了' }), h('div', { class: 'small muted', text: `${AB.err || '超過 3 天沒備份成功'}。` })),
+    h('button', { class: 'btn sm primary', onclick: () => { U.tab = 'settings'; U.page = 'backup'; render(); }, text: '去看看' }),
+    h('button', { class: 'btn sm', onclick: () => remDo('三天後再提醒', () => { S.settings.bkSnooze = Date.now() + 3 * 864e5; }, () => { S.settings.bkSnooze = 0; }), text: '改天' }));
   const last = S.settings.lastBackup;
   const days = last ? Math.floor((Date.now() - last) / 864e5) : null;
   if (days != null && days < 14) return null;
