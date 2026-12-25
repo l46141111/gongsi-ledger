@@ -77,7 +77,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 
 | 要改的 | 資料夾 | 先讀 |
 | --- | --- | --- |
-| 計算規則、匯入 | `src/logic/` | `src/logic/CLAUDE.md` |
+| 計算規則 | `src/logic/` | `src/logic/CLAUDE.md` |
 | 畫面和用字 | `src/ui/` `src/shell/` `src/styles/` `src/art/` | `src/ui/CLAUDE.md` |
 | 存檔、備份、鎖 | `src/core/` | `src/core/CLAUDE.md` |
 

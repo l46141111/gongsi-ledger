@@ -30,7 +30,7 @@
     "ui/26-預算.js",
     "logic/27-訂單信件.js",
     "core/27-備份與還原.js",
-    "logic/28-匯入CSV.js",
+    "logic/28-手機快照.js",
     "core/28-自動備份.js",
     "core/29-開啟流程.js",
     "shell/30-結尾.html"

@@ -50,16 +50,16 @@ function selectBar(list) {
     h('button', { class: 'btn sm', onclick: () => { if (sel.size === list.length) sel.clear(); else list.forEach(t => sel.add(t.id)); render({ keep: true }); }, text: sel.size === list.length && list.length ? '全不選' : '全選' }),
     h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickCategory(id => {
       const c = catMap.get(id); let n = 0, skip = 0; const undo = bulkUndo(sel);
-      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === c.kind) { t.cat = id; if (c.scope !== 'biz') delete t.line; if (t.batch) t.ed = 1; n++; } else skip++; }
+      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === c.kind) { t.cat = id; if (c.scope !== 'biz') delete t.line; n++; } else skip++; }
       save(); U.select = null; render({ keep: true }); undo(`已改 ${n} 筆${skip ? `，${skip} 筆收支類型不同沒改` : ''}`);
     }, null, true), text: '改類別' }),
     multiLine() ? h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickLine(id => {
-      let n = 0, skip = 0; const undo = bulkUndo(sel); for (const t of S.txns) if (sel.has(t.id)) { if (t.type !== 'transfer' && scopeOf(t) === 'biz') { t.line = id; if (t.batch) t.ed = 1; n++; } else skip++; }
+      let n = 0, skip = 0; const undo = bulkUndo(sel); for (const t of S.txns) if (sel.has(t.id)) { if (t.type !== 'transfer' && scopeOf(t) === 'biz') { t.line = id; n++; } else skip++; }
       save(); U.select = null; render({ keep: true }); undo(`已改 ${n} 筆的事業線${skip ? `，${skip} 筆不是工作室的沒改` : ''}`);
     }), text: '改事業線' }) : null,
     h('button', { class: 'btn sm', disabled: !sel.size, onclick: () => pickAccount(id => {
       let n = 0, skip = 0; const undo = bulkUndo(sel);
-      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === 'transfer' && t.to === id) skip++; else { t.acc = id; if (t.batch) t.ed = 1; n++; } }   // 轉帳的轉出、轉入不能變成同一個帳戶
+      for (const t of S.txns) if (sel.has(t.id)) { if (t.type === 'transfer' && t.to === id) skip++; else { t.acc = id; n++; } }   // 轉帳的轉出、轉入不能變成同一個帳戶
       save(); U.select = null; render({ keep: true }); undo(`已改 ${n} 筆的帳戶${skip ? `，${skip} 筆轉帳的轉入就是這個帳戶，沒改` : ''}`);
     }), text: '改帳戶' }),
     h('button', { class: 'btn sm danger', disabled: !sel.size, onclick: () => {

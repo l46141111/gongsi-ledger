@@ -128,7 +128,7 @@ function dcaLabel(t) {
   return t.date >= addDays(todayStr(), -14) && (!S.quotes.HIST || hasHist(hd)) ? '待股價' : '還沒算整股';
 }
 /* 定期定額的扣款要連到股票，才會算整股、退零頭。
-   找出沒連上的：手動記的、從 Money+ 匯入的、或用一般「固定收支」自動記的扣款，以及設成一般固定收支的定期定額。 */
+   找出沒連上的：手動記的、以前匯入的、或用一般「固定收支」自動記的扣款，以及設成一般固定收支的定期定額。 */
 const dcaMatch = (hd, t) => {
   const d = hd.dca; if (!d || !(d.amount > 0) || !(d.days || []).length) return false;
   if (t.type !== 'expense' || t.hold || t.ven || Math.abs(t.amount - d.amount) > 0.001) return false;
