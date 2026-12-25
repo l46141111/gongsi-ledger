@@ -62,7 +62,7 @@ async function boot() {
   if (!readOnly && usN() > us0) snapshot('美股定期定額補算前', false, pre);
   autoSettleZero();
   render();
-  if (readOnly) abReady = true; else abLoad();
+  if (readOnly) abReady = true; else { abLoad(); setTimeout(() => mailSync(), 1200); }
   autoQuotes(0);
   setTimeout(checkUpdate, 1500);
   if (!readOnly) { for (const k of ['cloud:cfg', 'cloud:key']) idbDel(k).catch(() => {}); setTimeout(() => dailySnapshot(pre), 3000); }   // 舊版雲端備份留下的 GitHub 金鑰，不留在手機
@@ -76,6 +76,6 @@ async function boot() {
     }).catch(e => console.warn('SW', e));
   }
 }
-window.__gongsi = { get S() { return S; }, get AB() { return AB; }, abBackup, abRestore, abFetch, U, render, cloudSeal, cloudDeriveKey, reminders: () => { reindex(); return reminders(); }, orderGain, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch };
+window.__gongsi = { get S() { return S; }, get AB() { return AB; }, abBackup, abRestore, abFetch, U, render, cloudSeal, cloudDeriveKey, reminders: () => { reindex(); return reminders(); }, orderGain, snapshot, snapList, restoreSnapshot, dcaStrays, linkDCASheet, idbGet, idbSet, viewBackup, dailySnapshot, cardOwed: a => { reindex(); return cardOwed(a); }, annualNext, evalExpr, parseCSV, parseDateStr, flush, applyVenture: a => { reindex(); applyVenture(a); }, ventureStats: a => { reindex(); return ventureStats(a); }, settlement: () => { reindex(); return settlement(); }, cashFlow: r => { reindex(); return cashFlow(r); }, forecast: d => { reindex(); return forecast(d); }, runAnnual: () => { reindex(); return runAnnual(); }, holdingStats: x => { reindex(); return holdingStats(x); }, applyDCA, refreshQuotes, runRecurring, settleDCA, dcaLabel, migrate, openEditor, editHolding, openTaxReport, taxData: y => { reindex(); return taxData(y); }, instPlan, printReport, taxReportEl, editOrder, openPayout, orderRefund, orderPayDate, orderState, dcaUSCalc, dcaUSRule, parseEinv, einvMatch, mailEvent, applyMails, mailSync };
 boot();
 })();

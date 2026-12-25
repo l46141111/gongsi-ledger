@@ -97,7 +97,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 - 手機一時讀不到資料時，App 會先停止存檔，**絕對不能把空白的資料蓋上去**。
 - 備份檔包含憑證照片。改資料格式時要寫升級程式，並且測試舊的備份檔還原得回來。
 - 匯入、修正檔、刪除都要能復原。
-- 資料只能去一個地方：**她自己的備份空間**（`backup-space/`，Cloudflare Workers 加 KV），而且一定先在手機上加密。她 2026/12/25 說不想手按、要連網就自動備份，也說「不要花奇怪的錢」，所以只用不綁卡、超量只會停掉的免費方案。除此之外不能上傳到任何伺服器。
+- 資料只能去一個地方：**她自己的備份空間**（`backup-space/`，Cloudflare Workers 加 KV），而且一定先在手機上加密。她 2026/12/25 說不想手按、要連網就自動備份，也說「不要花奇怪的錢」，所以只用不綁卡、超量只會停掉的免費方案。除此之外不能上傳到任何伺服器。自動記訂單是反過來從她的信箱「讀進來」，不會把帳送出去。
 - GitHub 雲端備份在 2.14.0 拿掉了（Wei 2026/12/25 說不想備份到 GitHub），不要再加回來或建議她開。「備份到 iPhone」留著當第二層保險。
 - 這個 repo 是 public 的，**README、註解、測試都不能寫她真實的金額、帳戶或帳目**，舉例一律用編的數字。
 - 手機快照存在 IndexedDB 的 `snap:*`，會動到大量資料的操作之前先呼叫 `snapshot()`。
@@ -112,5 +112,7 @@ Wei 自己用的記帳 PWA，用來取代 Money+。目標是把工作室（賣�
 | `tools/test_upgrade.py` | 發版前的升級、還原、訂單測試（假資料） |
 | `backup-space/` | 自動備份空間的程式。App 裡的「建立備份空間」按鈕會從 `main` 的這個資料夾部署，不能搬走或改名 |
 | `tools/test_backup.py`、`tools/backup-space-local.mjs` | 自動備份的測試（假資料，不連網） |
+| `mail-reader/` | 自動記訂單的讀信小程式（Google Apps Script，在 Wei 自己的帳號、唯讀）。App 裡的設定步驟會連到 `main` 的這個資料夾，不能搬走或改名。看懂信的規則在 `src/logic/27-訂單信件.js`，平台改版改那裡就好 |
+| `tools/test_mail.py`、`tools/mail-reader-local.mjs` | 自動記訂單的測試（編的信，不連網） |
 | `fonts/` | 數字用的 Barlow Semi Condensed 字型（OFL 授權） |
 | `quotes-symbols.json`、`scripts/quotes.mjs`、`.github/workflows/quotes.yml` | 用 GitHub Actions 定時抓股價，存到 `quotes` 分支的 `quotes.json` 給 App 讀（這個分支不能刪） |

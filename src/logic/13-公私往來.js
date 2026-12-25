@@ -186,13 +186,14 @@ function reminders() {
     add({ key, icon: '🔁', title: name, sub: `${md(r.next)} 會自動記帳`, amt: r.amount, tap: () => { U.page = 'recurring'; render(); }, label: '知道了', done: () => remHide(key, '這次不再提醒，到時照樣自動記帳') });
   }
   { const act = S.orders.map(o => [o, orderState(o)]);
-    const todo = act.filter(([o, st]) => st === 'todo' && !o.issue).map(([o]) => o), iss = act.filter(([o, st]) => o.issue && !['done', 'cancel'].includes(st)).map(([o]) => o);
+    const todo = act.filter(([o, st]) => st === 'todo' && !o.issue && !mlQuiet(o)).map(([o]) => o), iss = act.filter(([o, st]) => o.issue && !['done', 'cancel'].includes(st)).map(([o]) => o);
     const goOrders = () => { U.page = 'orders'; U.ordTab = 'open'; render(); };
     if (todo.length) add({ icon: '📦', title: `待出貨 ${todo.length} 張`, sub: todo.map(orderTitle).join('、'), tap: goOrders, label: '都寄了', done: () => ordersTo(todo, 'sent', `${todo.length} 張改成已出貨`) });
     if (iss.length) { const key = 'issue|' + iss.map(o => o.id + ':' + o.issue).sort().join(','); add({ key, icon: '⚠️', title: `有問題的訂單 ${iss.length} 張`, sub: iss.map(orderTitle).join('、'), tap: goOrders, label: '知道了', done: () => remHide(key, '先收起來，訂單頁還看得到') }); }
     const due = new Map();
     for (const [o, st] of act) { if (st !== 'got') continue; const pd = orderPayDate(o); if (pd && pd <= addDays(td, 1)) { const e = due.get(pd) || { ids: [], amt: 0, cat: o.cat }; e.ids.push(o.id); e.amt += orderNet(o); due.set(pd, e); } }
     for (const [pd, e] of [...due].sort()) { const go = () => openPayout(e.cat, e.ids); add({ icon: '🏪', title: `賣貨便撥款 ${e.ids.length} 張`, sub: `${md(pd)} ${pd < td ? '就該撥款了' : '預計撥款'}`, amt: e.amt, tap: go, label: '已入帳', done: go }); }
+    mailReminders(add);
   }
   for (const a of S.annual) {
     if (!a.active) continue;

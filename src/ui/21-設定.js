@@ -14,7 +14,7 @@ function viewSettings() {
       li('🔒', 'red', 'App 鎖、Face ID', S.settings.lock ? (S.settings.lock.cred ? '已開啟，刷臉就能進來' : '已開啟，用密碼') : '還沒開，開了別人就看不到你的帳', editLock)),
     h('div', { class: 'li-label', text: '工作室' }),
     h('div', { class: 'list' },
-      li('📦', 'orange', '訂單', (() => { const n = S.orders.filter(o => ['todo', 'sent', 'got'].includes(orderState(o))).length; return n ? `${n} 張進行中，撥款才算收入` : '卡拍拍、賣貨便的訂單，出貨到撥款一起追'; })(), go('orders')),
+      li('📦', 'orange', '訂單', (() => { const n = S.orders.filter(o => ['todo', 'sent', 'got'].includes(orderState(o))).length; return n ? `${n} 張進行中，${ML() ? '從信箱自動更新' : '撥款才算收入'}` : '卡拍拍、賣貨便的訂單，出貨到撥款一起追'; })(), go('orders')),
       li('⇄', 'teal', '公私往來', '還要轉多少進公司帳、從哪天開始算', openSettlement),
       li('🧾', 'green', '報稅用年度報表', `${taxYearDefault()} 年工作室收入、成本，可以列印成 PDF`, () => openTaxReport(taxYearDefault())),
       li('🧭', 'blue', '工作室事業線', S.lines.map(l => l.name).join('、'), go('lines'))),

@@ -139,7 +139,7 @@ async function restoreFrom(j) {
   const st = j && j.state ? j.state : j;
   if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
   if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return false;
-  const next = keepLock(migrate(JSON.parse(JSON.stringify(st))));   // 先確定讀得懂，才動目前的資料
+  const next = keepMail(keepLock(migrate(JSON.parse(JSON.stringify(st)))));   // 先確定讀得懂，才動目前的資料
   if (j.getPhotos) await j.getPhotos(next.txns.flatMap(t => t.photos || []));   // 下載照片要一陣子，這段時間還能記帳，所以先抓完再留快照
   await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
   let miss = 0;
