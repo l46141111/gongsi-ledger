@@ -135,9 +135,10 @@ function viewOrders() {
   wrap.append(h('div', { class: 'row-btns' },
     h('button', { class: 'btn primary', onclick: () => editOrder(null), text: '＋ 新增訂單' }),
     h('button', { class: 'btn', onclick: () => openPayout(null), text: '💰 登記撥款' })));
+  wrap.append(mailCard());
   const row = ([o, st]) => {
     const c = catMap.get(o.cat), pd = st === 'got' ? orderPayDate(o) : null;
-    const sub = [c ? c.name : '平台已刪除', tab === 'open' && !o.issue ? '' : ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
+    const sub = [c ? c.name : '平台已刪除', tab === 'open' && !o.issue ? '' : ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', mlNote(o), o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
     const next = { todo: ['已出貨', () => ordersTo([o], 'sent', '已出貨')], sent: ['已取貨', () => ordersTo([o], 'got', '已取貨')], got: ['已撥款', () => openPayout(o.cat, [o.id])] }[st];
     return h('div', { class: 'li' }, h('button', { class: 'li-main', type: 'button', onclick: () => editOrder(o) },
       h('span', {}, catGlyph(c)),
@@ -148,8 +149,10 @@ function viewOrders() {
   const list = all.filter(([, st]) => tab === 'open' ? ['todo', 'sent', 'got'].includes(st) : st === tab);
   if (!list.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: tab === 'open' ? '沒有進行中的訂單。成立一張單就按「＋ 新增訂單」，出貨、取貨點一下改狀態；錢進帳時按「登記撥款」才記成收入。' : '沒有訂單。' }))); return wrap; }
   if (tab === 'open') {
-    const groups = [['⚠️ 有問題', x => !!x[0].issue], ['待出貨', x => x[1] === 'todo' && !x[0].issue], ['已出貨', x => x[1] === 'sent' && !x[0].issue], ['已取貨，等撥款', x => x[1] === 'got' && !x[0].issue]];
-    for (const [title, f] of groups) { const g = list.filter(f); if (!g.length) continue; wrap.append(h('div', { class: 'li-label', text: `${title}（${g.length}）` }), h('div', { class: 'list' }, g.sort((a, b) => (a[0].date || '').localeCompare(b[0].date || '')).map(row))); }
+    const kpp = catIdByName('卡拍拍');
+    const groups = [['⚠️ 有問題', x => !!x[0].issue], ['待出貨', x => x[1] === 'todo' && !x[0].issue], ['已出貨', x => x[1] === 'sent' && !x[0].issue], ['卡拍拍餘額裡，還沒提領', x => x[1] === 'got' && !x[0].issue && x[0].cat === kpp], ['已取貨，等撥款', x => x[1] === 'got' && !x[0].issue && x[0].cat !== kpp]];
+    for (const [title, f] of groups) { const g = list.filter(f); if (!g.length) continue; wrap.append(h('div', { class: 'li-label', text: `${title}（${g.length}）` }), h('div', { class: 'list' }, g.sort((a, b) => (a[0].date || '').localeCompare(b[0].date || '')).map(row)));
+      if (g[0][1] === 'got' && g[0][0].cat === kpp && g.length > 1) wrap.append(h('button', { class: 'btn block', onclick: () => openPayout(kpp, g.map(([o]) => o.id)), text: `我提領了這 ${g.length} 張（約 ${money(g.reduce((s, [o]) => s + orderNet(o), 0))}）` })); }
     const waiting = list.filter(([, st]) => st === 'got' || st === 'sent').reduce((s, [o]) => s + orderNet(o), 0);
     if (waiting) wrap.append(h('p', { class: 'note small', style: { textAlign: 'center' }, text: `已出貨還沒撥款的，扣掉運費和手續費大約 ${money(waiting)}` }));
   } else wrap.append(h('div', { class: 'list' }, list.sort((a, b) => (b[0].date || '').localeCompare(a[0].date || '')).slice(0, 200).map(row)));

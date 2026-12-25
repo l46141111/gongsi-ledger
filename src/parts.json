@@ -28,6 +28,7 @@
     "logic/24-股票與定期定額.js",
     "ui/25-類別.js",
     "ui/26-預算.js",
+    "logic/27-訂單信件.js",
     "core/27-備份與還原.js",
     "logic/28-匯入CSV.js",
     "core/28-自動備份.js",
