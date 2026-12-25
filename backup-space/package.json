@@ -1,0 +1,10 @@
+{
+  "name": "ledger-backup-space",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "公私分明記帳的備份空間：只收加密過的備份",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.45.0" },
+  "cloudflare": { "bindings": { "BACKUP": { "description": "放加密備份的地方，照預設就好" } } }
+}

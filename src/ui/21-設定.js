@@ -5,12 +5,12 @@ function viewSettings() {
   const li = (ic, tint, label, sub, onclick) => h('button', { class: 'li', onclick }, tile(ic, tint), h('span', { class: 'grow' }, h('div', { text: label }), sub ? h('div', { class: 'small muted', text: sub }) : null), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('right')));
   const go = p => () => { U.page = p; render(); };
   const last = S.settings.lastBackup ? new Date(S.settings.lastBackup).toLocaleDateString('zh-TW') : '從未備份';
-  const info = h('div', { class: 'small muted', style: { padding: '10px 6px' } }, `共 ${S.txns.length} 筆記錄，上次備份：${last}`);
+  const info = h('div', { class: 'small muted', style: { padding: '10px 6px' } }, `共 ${S.txns.length} 筆記錄，上次備份：${AB && AB.at ? abWhen(AB.at) : last}`);
   if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { info.append(h('div', { text: p ? '✅ 已向瀏覽器申請長期保存' : '⚠️ 瀏覽器尚未保證長期保存，請加到主畫面並定期備份' })); });
   return h('div', {},
     h('div', { class: 'li-label', text: '保護你的帳' }),
     h('div', { class: 'list' },
-      li('💾', 'amber', '備份與還原', `上次備份：${last}`, go('backup')),
+      li('💾', 'amber', '備份與還原', AB ? '自動備份開著，' + abStatus().text : abBad ? '暫時讀不到自動備份的設定' : `上次備份：${last}。可以改成自動備份`, go('backup')),
       li('🔒', 'red', 'App 鎖、Face ID', S.settings.lock ? (S.settings.lock.cred ? '已開啟，刷臉就能進來' : '已開啟，用密碼') : '還沒開，開了別人就看不到你的帳', editLock)),
     h('div', { class: 'li-label', text: '工作室' }),
     h('div', { class: 'list' },
@@ -39,7 +39,7 @@ function viewSettings() {
         seg([['tw', '紅收綠支'], ['intl', '綠收紅支']], S.settings.colorMode === 'intl' ? 'intl' : 'tw', v => { S.settings.colorMode = v; save(); render({ keep: true }); })),
       h('label', { class: 'li' }, tile('🙈', 'slate'), h('span', { class: 'grow', text: '隱藏金額' }), h('input', { type: 'checkbox', checked: S.settings.hide, onchange: e => { S.settings.hide = e.target.checked; save(); render({ keep: true }); } }))),
     info,
-    h('p', { class: 'note small', style: { padding: '0 6px' }, text: '帳只存在這支手機裡，不會上傳到任何地方。從主畫面的圖示打開，比較不會被 iPhone 清掉。' }),
+    h('p', { class: 'note small', style: { padding: '0 6px' }, text: (AB ? '帳在這支手機裡，加密過的備份在你自己的備份空間。' : '帳只存在這支手機裡，不會上傳到任何地方。') + '從主畫面的圖示打開，比較不會被 iPhone 清掉。' }),
     h('p', { class: 'note small', style: { padding: '0 6px', textAlign: 'center' } }, `版本 v${APP_VERSION}　`, h('button', { class: 'link', onclick: () => checkUpdate(true), text: '檢查更新' })));
 }
 

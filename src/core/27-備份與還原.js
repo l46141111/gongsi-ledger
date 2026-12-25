@@ -138,15 +138,18 @@ function exportYearCSV(y, months) {
 async function restoreFrom(j) {
   const st = j && j.state ? j.state : j;
   if (!st || !Array.isArray(st.txns) || !Array.isArray(st.accounts)) throw new Error('這不是備份檔，資料沒有變動');
-  if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return;
+  if (!confirm(`備份檔有 ${st.txns.length} 筆記錄（${j.exported ? j.exported.slice(0, 10) : '日期不明'}）。還原會取代目前這支手機上的 ${S.txns.length} 筆，確定？`)) return false;
   const next = keepLock(migrate(JSON.parse(JSON.stringify(st))));   // 先確定讀得懂，才動目前的資料
+  if (j.getPhotos) await j.getPhotos(next.txns.flatMap(t => t.photos || []));   // 下載照片要一陣子，這段時間還能記帳，所以先抓完再留快照
   await snapshot('還原備份檔前');   // 目前的資料先留一份快照，照片也不刪，還原錯了可以改回來
   let miss = 0;
   for (const [id, url] of Object.entries(j.images || {})) { try { await idbSet('img:' + id, await (await fetch(url)).blob()); } catch (e) { console.warn(e); } }
   photoURLs.clear();
   const have = new Set((await idbKeys()).map(String));
   miss = new Set(next.txns.flatMap(t => t.photos || []).filter(id => !have.has('img:' + id))).size;
+  abNewSlot();
   S = next; reindex(); autoSettleZero(); await flush(); render(); toast(miss ? `已還原，有 ${miss} 張憑證照片不在備份裡` : '已還原（之前的資料留在「手機裡的自動快照」）');
+  return true;
 }
 function viewBackup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
@@ -170,14 +173,15 @@ function viewBackup() {
   const snapBox = h('div');
   snapCard().then(c => snapBox.replaceChildren(c)).catch(() => {});
   return h('div', { class: 'stack' },
+    abCard(),
     h('section', { class: 'card' },
-      h('h2', { text: '備份' }),
+      h('h2', { text: AB ? '自己另外存一份' : '自己按的備份' }),
       h('p', { class: 'note', text: S.settings.lastBackup ? `上次備份：${new Date(S.settings.lastBackup).toLocaleDateString('zh-TW')}` : '還沒有備份過。' }),
       h('button', { class: 'btn primary block', onclick: exportBackup, text: '💾 備份到 iPhone' }),
       h('ol', { class: 'steps' },
         h('li', { text: '按上面的按鈕，選「儲存到檔案」。' }),
         h('li', { text: '選 iCloud 雲碟，按「儲存」。手機壞了或換手機，檔案都還在。' })),
-      h('p', { class: 'note small', style: { marginBottom: 0 }, text: '全部記錄和憑證照片都在裡面。隔 14 天沒備份，記帳本會提醒你。檔案沒有上鎖，不要傳給別人。' })),
+      h('p', { class: 'note small', style: { marginBottom: 0 }, text: '全部記錄和憑證照片都在裡面。' + (AB ? '有自動備份了，這個想存再存。' : '隔 14 天沒備份，記帳本會提醒你。') + '檔案沒有上鎖，不要傳給別人。' })),
     h('section', { class: 'card' },
       h('h2', { text: '換手機、把帳拿回來' }),
       h('p', { class: 'note', text: '選之前存的備份檔。會換成備份檔裡的帳，現在的帳會先留一份快照。' }),
@@ -195,10 +199,10 @@ function viewBackup() {
     h('section', { class: 'card' },
       h('h2', { text: '清除資料' }),
       h('button', { class: 'btn block danger', onclick: async () => {
-        if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定。清除前會在「手機裡的自動快照」留一份，要連快照一起刪，到快照清單按刪除。確定？')) return;
+        if (!confirm('會刪除這支手機上的全部記錄、帳戶和設定。清除前會在「手機裡的自動快照」留一份，要連快照一起刪，到快照清單按刪除。' + (AB ? '自動備份也會關掉；已經存上去的不會刪，但要有備份網址和密碼才拿得回來，先確定有存好。' : '') + '確定？')) return;
         if (!confirm('再確認一次：真的要全部清除？')) return;
         await snapshot('清除全部資料前');
-        await idbClearExcept(['snap:']); photoURLs.clear();
+        await abForget(); await idbClearExcept(['snap:']); photoURLs.clear();
         S = defaultState(); await flush(); U.page = null; U.tab = 'home'; render(); toast('已清除');
       }, text: '清除全部資料' })));
 }

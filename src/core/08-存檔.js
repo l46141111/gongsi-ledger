@@ -64,6 +64,7 @@ function flush() {
   if (readOnly || !S) return chain;
   S.savedAt = Date.now();
   const snap = JSON.stringify(S);
+  abSoon();
   let mirrored = false;
   try { localStorage.setItem('gongsi-state', snap); mirrored = true; } catch (_) { try { localStorage.removeItem('gongsi-state'); } catch (__) {} }
   if (mirrored) mirrorWarned = false;

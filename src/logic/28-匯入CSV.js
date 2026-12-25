@@ -410,6 +410,7 @@ async function restoreSnapshot(x) {
   const st = JSON.parse(raw);
   if (!confirm(`還原成 ${new Date(x.at).toLocaleString('zh-TW')} 的快照（${st.txns.length} 筆記錄）？目前的資料會先另存一份快照，之後還可以改回來。`)) return;
   await snapshot('還原快照前');
+  abNewSlot();
   S = keepLock(migrate(st)); reindex(); await flush(); render(); toast('已還原快照');
 }
 async function snapCard() {
