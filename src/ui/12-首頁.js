@@ -16,34 +16,42 @@ function bookSummary() {
   const word = p.mode === 'year' ? '今年' : '本月';
   const setScope = v => { U.duoFrom = sc; f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
   const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
-  const half = (k, ic, label, txt) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${word}${label} ${txt}`, onclick: () => setScope(sc === k ? 'all' : k) },
-    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), topCats(k, sum[k]));
+  const half = (k, ic, label, txt, foot) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${label} ${txt}，${foot.text}`, onclick: () => setScope(sc === k ? 'all' : k) },
+    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: label }), h('span', { class: 'v' + longCls(txt), text: txt }), halfFoot(foot));
+  /* 一打開不要先看到花了多少（Wei 2026/12/26）：個人那塊只放還能花多少，花掉的金額收在下面「收入和支出」裡 */
+  const months = p.mode === 'month' ? 1 : 12, budget = S.budgets.perTotal * months, goal = S.budgets.bizGoal * months;
+  const [ra, rb] = periodRange(p), td = todayStr();
+  const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < ra ? ra : td)) / 864e5) + 1;
+  const left = budget - perExp, days = daysLeft ? `還有 ${daysLeft} 天` : '';
+  const perHead = !(budget > 0) ? [word + '記了', sum.per.n + ' 筆', { text: '設預算看還能花多少' }]
+    : left > 0 || S.settings.hide ? [daysLeft ? word + '還能花' : '預算剩下', money(left), { ratio: left / budget, text: days || `剩 ${Math.max(1, Math.floor(left / budget * 100))}%` }]
+      : [word + '預算', '用完了', { ratio: 0, text: days || '這段期間結束了' }];
+  const bizFoot = goal > 0 ? { ratio: sum.biz.inc / goal, text: sum.biz.inc >= goal ? '營收目標達成' : `營收目標 ${Math.floor(sum.biz.inc / goal * 100)}%` } : { text: `記了 ${sum.biz.n} 筆` };
   const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
-    half('biz', '🏪', '損益', money(profit, { sign: profit > 0 })), half('per', '🏠', '支出', money(perExp)),
+    half('biz', '🏪', word + '損益', money(profit, { sign: profit > 0 }), bizFoot), half('per', '🏠', ...perHead),
     sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all') }, h('span', { text: '看全部' })) : null);
   if (U.duoFrom) { U.duoFrom = null; requestAnimationFrame(() => requestAnimationFrame(() => { duo.className = 'duo ' + sc; })); }
   const inc = sc === 'all' ? sum.biz.inc + sum.per.inc : sum[sc].inc;
   const exp = sc === 'all' ? sum.biz.exp + sum.per.exp : sum[sc].exp;
   const net = r2(inc - exp);
   const fig = (k, v, cls) => h('div', {}, h('div', { class: 'k', text: k }), h('div', { class: 'v ' + (cls || ''), text: v }));
-  const card = h('section', { class: 'card book-sum', 'aria-label': word + '摘要' }, h('div', { class: 'figs' },
+  const card = h('div', { class: 'body' }, h('div', { class: 'figs' },
     sc === 'biz' ? null : fig(sc === 'all' ? '兩邊合計結餘' : '結餘', money(net, { sign: net > 0 }), net < 0 ? 'neg' : net > 0 ? 'pos' : ''),
     fig('收入', money(inc), inc ? 'inc' : ''), fig(sc === 'biz' ? '成本' : '支出', money(exp), exp ? 'exp' : ''),
     sc === 'biz' && inc > 0 ? fig('毛利率', Math.round(net / inc * 1000) / 10 + '%') : null),
     sc !== 'biz' && sum.invest > 0 ? h('div', { class: 'small muted', style: { marginTop: '8px' }, text: `另外投資 ${money(sum.invest)}（ETF 定期定額這類，不算支出）` }) : null);
-  const months = p.mode === 'month' ? 1 : 12;
-  if (sc !== 'biz' && S.budgets.perTotal > 0) {
-    const budget = S.budgets.perTotal * months, [ra, rb] = periodRange(p), td = todayStr();
-    const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < ra ? ra : td)) / 864e5) + 1;
-    const left = budget - perExp;
+  if (sc !== 'biz' && budget > 0) {
     card.append(budgetBar(left < 0 ? '個人預算超過' : '個人預算還能花', Math.abs(left), left > 0 && daysLeft ? `每天 ${money(Math.floor(left / daysLeft))}` : '',
       `已花 ${money(perExp)} / ${money(budget)}${daysLeft ? `，還有 ${daysLeft} 天` : ''}`, perExp / budget, left < 0 ? 'var(--alert-bar)' : 'var(--per)', left < 0));
   }
-  if (sc === 'biz' && S.budgets.bizGoal > 0) {
-    const goal = S.budgets.bizGoal * months, left = goal - sum.biz.inc;
-    card.append(budgetBar(left > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(left), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
+  if (sc === 'biz' && goal > 0) {
+    const more = goal - sum.biz.inc;
+    card.append(budgetBar(more > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(more), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
   }
-  return h('div', { class: 'stack' }, duo, card);
+  const open = !!U.sumOpen;
+  return h('div', { class: 'stack' }, duo, h('section', { class: 'card book-sum' },
+    h('button', { class: 'fold', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => { U.sumOpen = !open; render({ stay: true }); } }, h('span', { text: sc === 'biz' ? '收入和成本' : '收入和支出' }), h('span', { class: 'muted', text: open ? '收起來 ▴' : '點開看 ▾' })),
+    open ? card : null));
 }
 /* 金額太長就縮小，才不會被切掉 */
 const longCls = txt => txt.length > 14 ? ' long xl' : txt.length > 9 ? ' long' : '';
@@ -53,12 +61,10 @@ function budgetBar(label, amt, right, sub, ratio, color, over) {
     h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%', background: color } })),
     h('div', { class: 'small muted', text: sub }));
 }
-/* 色塊下半部：這段期間花最多的兩個類別，細條是占那一邊總額的比例 */
-function topCats(k, sum) {
-  const top = [...sum.ce].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2), name = k === 'biz' ? '成本' : '支出';
-  return h('span', { class: 'top2' }, h('span', { class: 'hd', text: top.length ? name + '最多' : '還沒有' + name }),
-    top.map(([id, v]) => h('span', { class: 'ln' }, h('span', { class: 'n', text: catName(id) }), h('b', { class: money(v).length > 9 ? 'long' : null, text: money(v) }),
-      h('i', {}, S.settings.hide ? null : h('i', { style: { width: Math.min(100, v / sum.exp * 100) + '%' } })))));
+/* 色塊下半部：一條進度加一行字，不寫金額 */
+function halfFoot({ ratio, text }) {
+  return h('span', { class: 'foot' }, ratio == null || S.settings.hide ? null : h('i', {}, h('i', { style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%' } })),
+    h('span', { text: S.settings.hide && ratio != null ? '' : text }));
 }
 function bookList() {
   const f = U.f, p = U.period;

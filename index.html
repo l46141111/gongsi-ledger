@@ -287,7 +287,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 /* ---------- 記帳本 / 錢包：左藍右橘的兩塊 ---------- */
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:-14px calc(var(--gut) * -1) 0;position:relative;transition:grid-template-columns .28s cubic-bezier(.2,.8,.2,1)}
 .duo.biz{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}.duo.per{grid-template-columns:minmax(0,1fr) minmax(0,1.75fr)}
-.half{position:relative;min-width:0;height:236px;padding:16px 14px 16px 16px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;overflow:hidden}
+.half{position:relative;min-width:0;height:204px;padding:16px 14px 16px 16px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;overflow:hidden}
 .half.biz{background:var(--biz-fill);color:var(--on-biz)}
 .half.per{background:var(--per-fill);color:var(--on-per);padding-left:14px}
 .half .nm{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:800;white-space:nowrap}
@@ -298,21 +298,19 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .half .v.long{font-size:21px}.half .v.xl{font-size:15px!important}.duo.biz .half.biz .v.long,.duo.per .half.per .v.long{font-size:clamp(28px,8.6vw,36px)}
 .half .v.long{letter-spacing:-.3px}
 @media(max-width:379px){.half .v.long{font-size:18px}}
-.half .top2{margin-top:auto;min-height:84px;width:100%;display:block;font-size:13px;line-height:18px}
-.half .top2 .hd{display:block;font-size:12px}
-.half .top2 .ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;margin-top:7px}
-.half .top2 .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
-.half .top2 b{font-family:var(--num);font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.half .top2 b.long{font-size:12px}
-.half .top2 i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.26)}
-.half.per .top2 i{background:rgba(70,22,0,.2)}
-.half .top2 .ln>i{grid-column:1/-1}
-.half .top2 i i,.half.per .top2 i i{background:currentColor}
+.half .foot{margin-top:auto;width:100%;display:block;font-size:13px;line-height:18px;font-weight:700}
+.half .foot i{display:block;height:10px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.26);margin-bottom:8px}
+.half.per .foot i{background:rgba(70,22,0,.2)}
+.half .foot i i,.half.per .foot i i{background:currentColor;margin:0}
 /* 「看全部」在放大那塊的右上角，跟名稱同一排；外框 44px 好按，看得到的只有裡面那顆 */
 .duo-all{position:absolute;top:5px;right:calc(max(16px,var(--gut)) - 4px);z-index:2;height:44px;padding:0 4px;display:flex;align-items:center;font-size:13px;font-weight:750}
 .duo-all span{padding:6px 12px;border-radius:15px;background:var(--on-per);color:var(--per-fill);line-height:18px}
 .duo.biz .duo-all{right:calc(36.4% + 8px)}
 .duo.biz .duo-all span{background:var(--on-biz);color:var(--biz-fill)}
+.card.book-sum{padding-top:0;padding-bottom:0}
+.book-sum .fold{width:100%;min-height:52px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:700;text-align:left}
+.book-sum .fold .muted{font-size:13px;font-weight:500}
+.book-sum .body{padding:4px 0 18px}
 .figs{display:flex;gap:10px 24px;flex-wrap:wrap}
 .figs>div{min-width:0}
 .figs .k{font-size:13px;color:var(--ink-2)}
@@ -1363,34 +1361,42 @@ function bookSummary() {
   const word = p.mode === 'year' ? '今年' : '本月';
   const setScope = v => { U.duoFrom = sc; f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
   const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
-  const half = (k, ic, label, txt) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${word}${label} ${txt}`, onclick: () => setScope(sc === k ? 'all' : k) },
-    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), topCats(k, sum[k]));
+  const half = (k, ic, label, txt, foot) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${label} ${txt}，${foot.text}`, onclick: () => setScope(sc === k ? 'all' : k) },
+    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: label }), h('span', { class: 'v' + longCls(txt), text: txt }), halfFoot(foot));
+  /* 一打開不要先看到花了多少（Wei 2026/12/26）：個人那塊只放還能花多少，花掉的金額收在下面「收入和支出」裡 */
+  const months = p.mode === 'month' ? 1 : 12, budget = S.budgets.perTotal * months, goal = S.budgets.bizGoal * months;
+  const [ra, rb] = periodRange(p), td = todayStr();
+  const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < ra ? ra : td)) / 864e5) + 1;
+  const left = budget - perExp, days = daysLeft ? `還有 ${daysLeft} 天` : '';
+  const perHead = !(budget > 0) ? [word + '記了', sum.per.n + ' 筆', { text: '設預算看還能花多少' }]
+    : left > 0 || S.settings.hide ? [daysLeft ? word + '還能花' : '預算剩下', money(left), { ratio: left / budget, text: days || `剩 ${Math.max(1, Math.floor(left / budget * 100))}%` }]
+      : [word + '預算', '用完了', { ratio: 0, text: days || '這段期間結束了' }];
+  const bizFoot = goal > 0 ? { ratio: sum.biz.inc / goal, text: sum.biz.inc >= goal ? '營收目標達成' : `營收目標 ${Math.floor(sum.biz.inc / goal * 100)}%` } : { text: `記了 ${sum.biz.n} 筆` };
   const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
-    half('biz', '🏪', '損益', money(profit, { sign: profit > 0 })), half('per', '🏠', '支出', money(perExp)),
+    half('biz', '🏪', word + '損益', money(profit, { sign: profit > 0 }), bizFoot), half('per', '🏠', ...perHead),
     sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all') }, h('span', { text: '看全部' })) : null);
   if (U.duoFrom) { U.duoFrom = null; requestAnimationFrame(() => requestAnimationFrame(() => { duo.className = 'duo ' + sc; })); }
   const inc = sc === 'all' ? sum.biz.inc + sum.per.inc : sum[sc].inc;
   const exp = sc === 'all' ? sum.biz.exp + sum.per.exp : sum[sc].exp;
   const net = r2(inc - exp);
   const fig = (k, v, cls) => h('div', {}, h('div', { class: 'k', text: k }), h('div', { class: 'v ' + (cls || ''), text: v }));
-  const card = h('section', { class: 'card book-sum', 'aria-label': word + '摘要' }, h('div', { class: 'figs' },
+  const card = h('div', { class: 'body' }, h('div', { class: 'figs' },
     sc === 'biz' ? null : fig(sc === 'all' ? '兩邊合計結餘' : '結餘', money(net, { sign: net > 0 }), net < 0 ? 'neg' : net > 0 ? 'pos' : ''),
     fig('收入', money(inc), inc ? 'inc' : ''), fig(sc === 'biz' ? '成本' : '支出', money(exp), exp ? 'exp' : ''),
     sc === 'biz' && inc > 0 ? fig('毛利率', Math.round(net / inc * 1000) / 10 + '%') : null),
     sc !== 'biz' && sum.invest > 0 ? h('div', { class: 'small muted', style: { marginTop: '8px' }, text: `另外投資 ${money(sum.invest)}（ETF 定期定額這類，不算支出）` }) : null);
-  const months = p.mode === 'month' ? 1 : 12;
-  if (sc !== 'biz' && S.budgets.perTotal > 0) {
-    const budget = S.budgets.perTotal * months, [ra, rb] = periodRange(p), td = todayStr();
-    const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < ra ? ra : td)) / 864e5) + 1;
-    const left = budget - perExp;
+  if (sc !== 'biz' && budget > 0) {
     card.append(budgetBar(left < 0 ? '個人預算超過' : '個人預算還能花', Math.abs(left), left > 0 && daysLeft ? `每天 ${money(Math.floor(left / daysLeft))}` : '',
       `已花 ${money(perExp)} / ${money(budget)}${daysLeft ? `，還有 ${daysLeft} 天` : ''}`, perExp / budget, left < 0 ? 'var(--alert-bar)' : 'var(--per)', left < 0));
   }
-  if (sc === 'biz' && S.budgets.bizGoal > 0) {
-    const goal = S.budgets.bizGoal * months, left = goal - sum.biz.inc;
-    card.append(budgetBar(left > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(left), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
+  if (sc === 'biz' && goal > 0) {
+    const more = goal - sum.biz.inc;
+    card.append(budgetBar(more > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(more), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
   }
-  return h('div', { class: 'stack' }, duo, card);
+  const open = !!U.sumOpen;
+  return h('div', { class: 'stack' }, duo, h('section', { class: 'card book-sum' },
+    h('button', { class: 'fold', type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: () => { U.sumOpen = !open; render({ stay: true }); } }, h('span', { text: sc === 'biz' ? '收入和成本' : '收入和支出' }), h('span', { class: 'muted', text: open ? '收起來 ▴' : '點開看 ▾' })),
+    open ? card : null));
 }
 /* 金額太長就縮小，才不會被切掉 */
 const longCls = txt => txt.length > 14 ? ' long xl' : txt.length > 9 ? ' long' : '';
@@ -1400,12 +1406,10 @@ function budgetBar(label, amt, right, sub, ratio, color, over) {
     h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%', background: color } })),
     h('div', { class: 'small muted', text: sub }));
 }
-/* 色塊下半部：這段期間花最多的兩個類別，細條是占那一邊總額的比例 */
-function topCats(k, sum) {
-  const top = [...sum.ce].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2), name = k === 'biz' ? '成本' : '支出';
-  return h('span', { class: 'top2' }, h('span', { class: 'hd', text: top.length ? name + '最多' : '還沒有' + name }),
-    top.map(([id, v]) => h('span', { class: 'ln' }, h('span', { class: 'n', text: catName(id) }), h('b', { class: money(v).length > 9 ? 'long' : null, text: money(v) }),
-      h('i', {}, S.settings.hide ? null : h('i', { style: { width: Math.min(100, v / sum.exp * 100) + '%' } })))));
+/* 色塊下半部：一條進度加一行字，不寫金額 */
+function halfFoot({ ratio, text }) {
+  return h('span', { class: 'foot' }, ratio == null || S.settings.hide ? null : h('i', {}, h('i', { style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%' } })),
+    h('span', { text: S.settings.hide && ratio != null ? '' : text }));
 }
 function bookList() {
   const f = U.f, p = U.period;

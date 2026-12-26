@@ -16,7 +16,7 @@
 | core/09-索引與計算.js | 11 | indexes & math；recurring；UI primitives |
 | ui/10-圖表元件.js | 7 | charts；top bar & tabs |
 | art/11-圖示與常數.js | 11 | 介面圖示（Phosphor Icons，MIT；on 開頭的是選…；render |
-| ui/12-首頁.js | 9 | HOME |
+| ui/12-首頁.js | 10 | HOME |
 | logic/13-公私往來.js | 33 | 公私往來: how much studio money is s… |
 | ui/14-圖表分析.js | 8 | 圖表分析 |
 | ui/15-單筆記錄列.js | 5 | transaction row |
