@@ -1,7 +1,7 @@
 /* ============ helpers ============ */
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (s, r = document) => r.querySelector(s);
-const APP_VERSION = '2.17.0';   // 跟 sw.js 的 VERSION 一起改
+const APP_VERSION = '2.18.0';   // 跟 sw.js 的 VERSION 一起改
 /* 賣貨管道專用的類別圖示；其他類別用 emoji 對應的圖示 */
 const CAT_ICONS = { kpp: GLYPHS.gavel, handoff: GLYPHS.handoff, meet: GLYPHS.users, myship: GLYPHS.store, c2c: GLYPHS.c2c };
 const catSVG = k => glyphSVG(CAT_ICONS[k]);
@@ -11,6 +11,9 @@ function catGlyph(c, fallback = '❔') {
   const e = c ? c.emoji : fallback, g = glyphText(String(e || ''));
   return g ? g[0] : document.createTextNode(e);
 }
+/* 列表左邊的圖示：工作室藍色方形、個人橘色圓形 */
+const catTile = (c, fallback) => h('span', { class: 'tile ' + (c ? c.scope : 'none') }, catGlyph(c, fallback));
+const accTile = a => h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛');
 /* 開頭是 emoji 的字換成圖示；下拉選單和 SVG 裡放不了圖，照原樣 */
 function putText(el, v) {
   const s = String(v), g = el.tagName === 'OPTION' || el.namespaceURI === SVGNS ? null : glyphText(s);

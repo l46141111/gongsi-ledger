@@ -6,7 +6,7 @@ function viewAccounts() {
   wrap.append(h('p', { class: 'note small', style: { margin: '0 2px' }, text: '按住右邊的 ☰ 上下拖曳排序，錢包和記帳時的帳戶清單都照這個順序。「不計資產」照樣記帳，但不算進淨資產；「未使用」的帳戶不會出現在錢包和記帳畫面，舊紀錄都保留。' }));
   wrap.append(h('section', { class: 'card', style: { padding: '2px 14px' } }, accs.map((a, i) => h('div', { class: 'acc-manage' + (a.archived ? ' off' : '') },
     h('div', { class: 'am-top' },
-      h('span', { class: 'acc-ic' }, ACC_EMOJI[a.type] || '👛'),
+      accTile(a),
       h('button', { class: 'grow', style: { textAlign: 'left', minWidth: 0 }, onclick: () => editAccount(a) },
         h('div', { class: 'ellip', text: a.name }),
         h('div', { class: 'small muted ellip', text: `${a.owner === 'biz' ? '工作室帳戶' : ACC_TYPES[a.type]}，餘額 ${money(bal.get(a.id) || 0)}` })),

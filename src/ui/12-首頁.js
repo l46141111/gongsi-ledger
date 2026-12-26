@@ -17,7 +17,7 @@ function bookSummary() {
   const setScope = v => { U.duoFrom = sc; f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
   const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
   const half = (k, ic, label, txt) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${word}${label} ${txt}`, onclick: () => setScope(sc === k ? 'all' : k) },
-    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + (txt.length > 9 ? ' long' : ''), text: txt }), sparkBars(k));
+    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), sparkBars(k));
   const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
     half('biz', '🏪', '損益', money(profit, { sign: profit > 0 })), half('per', '🏠', '支出', money(perExp)),
     sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all'), text: '看全部' }) : null);
@@ -45,6 +45,8 @@ function bookSummary() {
   }
   return h('div', { class: 'stack' }, duo, h('div', { style: sc === 'all' ? null : { paddingTop: '20px' } }, card));
 }
+/* 金額太長就縮小，才不會被切掉 */
+const longCls = txt => txt.length > 14 ? ' long xl' : txt.length > 9 ? ' long' : '';
 function budgetBar(label, amt, right, sub, ratio, color, over) {
   return h('div', { class: 'budget' },
     h('div', { class: 'top' }, h('span', { class: over ? 'alert' : '' }, label, h('b', { text: money(amt) })), right ? h('span', { class: 'muted', text: right }) : null),

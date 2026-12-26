@@ -6,7 +6,7 @@ function viewCategories() {
   const cats = sortedCats(scope, kind, true);
   const count = id => S.txns.filter(t => t.cat === id).length;
   wrap.append(h('div', { class: 'list' }, cats.length ? cats.map((c, i) => h('div', { class: 'li' },
-    h('span', { style: { fontSize: '20px' } }, catGlyph(c)),
+    catTile(c),
     h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editCategory(c) },
       h('div', { text: c.name + (c.archived ? '（已封存）' : '') }), h('div', { class: 'small muted', text: `${count(c.id)} 筆` })),
     h('button', { class: 'icon-btn', 'aria-label': '上移', onclick: () => { swapOrder(cats, i, i - 1); save(); render({ keep: true }); }, text: '↑' }),
@@ -37,7 +37,7 @@ function editCategory(c, scope, kind) {
   const invChk = h('input', { type: 'checkbox', checked: !!(c && c.invest) });
   body.append(
     h('div', { class: 'fgrid', style: { gridTemplateColumns: '72px 1fr' } }, h('label', { class: 'field' }, h('span', { text: '圖示' }), emoji), h('label', { class: 'field' }, h('span', { text: '名稱' }), name)),
-    h('div', { class: 'field' }, h('span', { text: '或用畫好的賣貨管道圖示' }), iconRow),
+    h('div', { class: 'field' }, h('span', { text: '或用賣貨管道圖示' }), iconRow),
     h('label', { class: 'field' }, h('span', { text: '歸屬' }), where),
     c ? h('label', { class: 'field' }, h('span', { text: `合併到另一個類別（這個類別的 ${n} 筆會移過去，然後刪除這個類別）` }), merge) : null,
     h('label', { class: 'li', style: { padding: '8px 0' } }, invChk, h('span', { class: 'grow' }, h('div', { text: '這是投資（例如 ETF），不算進支出' }), h('div', { class: 'small muted', text: '帳戶餘額照扣，但收支、圖表、預算都不算；現金流列在「買進股票、投資」' }))),

@@ -78,17 +78,17 @@ function pickCategory(onPick, scopeOnly, both) {
     const cats = sortedCats(s, k);
     if (!cats.length) continue;
     body.append(h('div', { class: 'lbl' }, h('span', { class: 'dot ' + s, style: { marginRight: '6px' } }), `${SCOPE[s]}・${KIND[k]}`));
-    body.append(h('div', { class: 'cats' }, cats.map(c => h('button', { class: 'cat', onclick: () => { closeSheet(); onPick(c.id); } }, h('span', { class: 'e' }, catGlyph(c)), h('span', { class: 'nm', text: c.name })))));
+    body.append(h('div', { class: 'cats', 'data-scope': s }, cats.map(c => h('button', { class: 'cat', onclick: () => { closeSheet(); onPick(c.id); } }, h('span', { class: 'e' }, catGlyph(c)), h('span', { class: 'nm', text: c.name })))));
   }
   openSheet(both ? '改成哪個類別？' : '選擇類別', body);
 }
 function pickLine(onPick) {
   openSheet('選擇事業線', h('div', { class: 'list' }, S.lines.map(l => h('button', { class: 'li', onclick: () => { closeSheet(); onPick(l.id); } },
-    h('span', { class: 'tile', style: { background: 'var(--biz-wash)' }, text: l.emoji }), h('span', { class: 'grow', text: l.name })))));
+    h('span', { class: 'tile biz', text: l.emoji }), h('span', { class: 'grow', text: l.name })))));
 }
 function pickAccount(onPick) {
   const bal = balances();
   openSheet('選擇帳戶', h('div', { class: 'list' }, liveAccounts().map(a => h('button', { class: 'li', onclick: () => { closeSheet(); onPick(a.id); } },
-    h('span', { text: ACC_EMOJI[a.type] }), h('span', { class: 'grow', text: a.name }), h('span', { class: 'muted tnum', text: money(bal.get(a.id) || 0) })))));
+    accTile(a), h('span', { class: 'grow', text: a.name }), h('span', { class: 'muted tnum', text: money(bal.get(a.id) || 0) })))));
 }
 

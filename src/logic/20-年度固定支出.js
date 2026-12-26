@@ -54,7 +54,7 @@ function annualRow(a) {
   const y = +todayStr().slice(0, 4);
   const status = (a.lastYear || 0) >= y && nx.startsWith(String(y + 1)) ? `今年已付，下次 ${nx.slice(0, 4)}/${+nx.slice(5, 7)}/${+nx.slice(8)}` : `${+nx.slice(5, 7)}/${+nx.slice(8)} 到期，還有 ${dd} 天`;
   return h('button', { class: 'li', onclick: () => editAnnual(a) },
-    h('span', { class: 'tile', style: { background: `var(--${c ? c.scope : 'per'}-wash)` } }, catGlyph(c, '🗓️')),
+    catTile(c, '🗓️'),
     h('span', { class: 'grow' },
       h('div', { class: 'ellip', text: a.name + (a.active ? '' : '（已停用）') }),
       h('div', { class: 'small muted ellip', text: (everyOf(a) > 1 ? `每 ${everyOf(a)} 年，` : '') + status + (a.auto ? '，自動記帳' : '，只提醒') })),
@@ -82,7 +82,7 @@ function viewAnnual() {
     t.all ? columnChart({ labels: [...Array(12)].map((_, i) => (i + 1) + ''), values: t.byMonth.map(r2), color: 'var(--loss-bar)', focus: t.byMonth.indexOf(Math.max(...t.byMonth)), tips: t.byMonth.map((v, i) => [[`${i + 1} 月`], ['要付', money(v)], ['項目', S.annual.filter(a => a.active && a.month === i + 1).map(a => a.name).join('、') || '—']]) }) : null));
   if (S.annual.length) wrap.append(h('div', { class: 'list' }, S.annual.slice().sort((x, y) => annualNext(x).localeCompare(annualNext(y))).map(annualRow)));
   wrap.append(h('button', { class: 'btn block primary', onclick: () => editAnnual(null), text: '＋ 新增年度固定支出' }));
-  wrap.append(h('div', { class: 'li-label', text: '常見項目（點一下帶入名稱和類別）' }));
+  wrap.append(h('div', { class: 'li-label', text: '常見項目，點一下帶入' }));
   wrap.append(h('div', { class: 'filters', style: { flexWrap: 'wrap' } }, ANNUAL_TEMPLATES.map(([name, scope, cat, emoji]) =>
     h('button', { class: 'chip', onclick: () => editAnnual(null, { name, cat: ensureCat(scope, 'expense', cat, emoji) }) }, h('span', { class: 'dot ' + scope }), name))));
   wrap.append(h('p', { class: 'note small', text: '到期那天打開 App 會自動記一筆支出（可以改成只提醒）。到期前 30 天會出現在記帳本的提醒，也會算進現金流的 90 天預測。保費每年不一樣的話，付完再到明細改金額就好。' }));

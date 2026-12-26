@@ -7,14 +7,14 @@ function viewBudget() {
     h('label', { class: 'field' }, h('span', { text: '工作室每月營收目標' }), num(S.budgets.bizGoal, v => S.budgets.bizGoal = v)),
     h('p', { class: 'note small', style: { margin: 0 }, text: '年度模式會自動乘以 12。' })));
 
-  wrap.append(h('div', { class: 'li-label', text: '自訂預算（只算某些類別，或排除某些類別）' }));
+  wrap.append(h('div', { class: 'li-label', text: '自訂預算' }));
   const bal = balances(); const cur = inRange(periodRange({ mode: 'month', ...fiscalOf(todayStr()) }));
   wrap.append(h('div', { class: 'list' },
     S.budgets.custom.length ? S.budgets.custom.map(cb => h('button', { class: 'li', onclick: () => editCustomBudget(cb) },
       h('span', { class: 'dot ' + cb.scope }),
       h('span', { class: 'grow' }, h('div', { text: `${cb.name}・每月 ${money(cb.amount)}` }),
         h('div', { class: 'small muted ellip', text: `${SCOPE[cb.scope]}・${cb.mode === 'exclude' ? '排除' : '只算'}：${cb.cats.map(catName).join('、') || '（未選類別）'}・本月已用 ${money(customSpent(cb, cur))}` })),
-      h('span', { class: 'chev', text: '›' }))) : h('div', { class: 'li muted small', text: '例如「生活費（排除房租）」、「工作室進貨＋運費」' }),
+      h('span', { class: 'chev', text: '›' }))) : h('div', { class: 'li muted small', text: '只算某些類別，或排除某些類別。例如「生活費（排除房租）」、「工作室進貨＋運費」' }),
     h('button', { class: 'li link', onclick: () => editCustomBudget(null), text: '＋ 新增自訂預算' })));
 
   wrap.append(h('div', { class: 'li-label', text: '存錢目標' }));
@@ -25,7 +25,7 @@ function viewBudget() {
   for (const s of ['per', 'biz']) {
     wrap.append(h('div', { class: 'li-label' }, h('span', { class: 'dot ' + s, style: { marginRight: '6px' } }), `${SCOPE[s]}各類別每月預算`));
     wrap.append(h('div', { class: 'list' }, sortedCats(s, 'expense').map(c => h('label', { class: 'li' },
-      h('span', {}, catGlyph(c)), h('span', { class: 'grow', text: c.name }),
+      catTile(c), h('span', { class: 'grow', text: c.name }),
       h('span', { style: { width: '120px' } }, num(S.budgets.cat[c.id], v => { if (v) S.budgets.cat[c.id] = v; else delete S.budgets.cat[c.id]; }))))));
   }
   wrap.append(h('p', { class: 'note small', text: '設了類別預算，圖表分析的支出清單會列出預算，超過會變紅字。' }));
@@ -88,7 +88,7 @@ function viewRecurring() {
   else wrap.append(h('div', { class: 'list' }, S.recurring.map(r => {
     const c = catMap.get(r.cat);
     return h('button', { class: 'li', onclick: () => editRecurring(r) },
-      h('span', {}, r.type === 'transfer' ? '🔁' : catGlyph(c)),
+      r.type === 'transfer' ? h('span', { class: 'tile none', text: '🔁' }) : catTile(c),
       h('span', { class: 'grow' },
         h('div', { text: r.inst ? `${r.note || (c ? c.name : '分期')} 分 ${r.inst.n} 期，每期 ${money(r.amount)}` : `${r.type === 'transfer' ? '轉帳' : (c ? c.name : '?')} ${money(r.amount)}${r.note ? '，' + r.note : ''}` }),
         r.inst ? h('div', { class: 'small muted', text: r.active ? `分期 ${Math.min(r.inst.k, r.inst.n + 1) - 1}/${r.inst.n} 已記，還有 ${r.inst.n - r.inst.k + 1} 期 ${money(r.amount * (r.inst.n - r.inst.k + 1))}，${accName(r.acc)}` : `分期 ${r.inst.n} 期已記完，總額 ${money(r.inst.total)}` }) :
@@ -141,7 +141,7 @@ function viewOrders() {
     const sub = [c ? c.name : '平台已刪除', tab === 'open' && !o.issue ? '' : ORDER_ST[st], pd ? `預計 ${+pd.slice(5, 7)}/${+pd.slice(8)} 撥款` : '', mlNote(o), o.issue ? '⚠️ ' + o.issue : ''].filter(Boolean).join('・');
     const next = { todo: ['已出貨', () => ordersTo([o], 'sent', '已出貨')], sent: ['已取貨', () => ordersTo([o], 'got', '已取貨')], got: ['已撥款', () => openPayout(o.cat, [o.id])] }[st];
     return h('div', { class: 'li' }, h('button', { class: 'li-main', type: 'button', onclick: () => editOrder(o) },
-      h('span', {}, catGlyph(c)),
+      catTile(c),
       h('span', { class: 'grow' }, h('div', { class: 'ellip', text: orderTitle(o) }), h('div', { class: 'small ' + (o.issue && st !== 'done' && st !== 'cancel' ? 'neg' : 'muted') + ' ellip', text: sub })),
       h('span', { style: { textAlign: 'right' } }, h('div', { class: 'tnum', style: { fontWeight: 600 }, text: money(o.price || 0) }), +o.cost > 0 && st !== 'cancel' ? h('div', { class: 'small muted tnum', text: '賺 ' + money(orderGain(o)) }) : null)),
       next ? h('button', { class: 'li-act', type: 'button', 'aria-label': `${orderTitle(o)}：${next[0]}`, onclick: next[1], text: next[0] }) : null);
@@ -317,7 +317,7 @@ function orderRefund(o) {
 }
 function viewTemplates() {
   const wrap = h('div', { class: 'stack' });
-  wrap.append(h('p', { class: 'note', style: { margin: '0 4px' }, text: '記帳時最上面一排 ⚡，點一下就帶入類別、帳戶、備註和金額，再按儲存。記帳畫面按「＋ 存成常用」就能加；虛線的是你最近常記、還沒存的。' }));
+  wrap.append(h('p', { class: 'note', style: { margin: '0 4px' }, text: '記帳時最上面閃電那一排，點一下就帶入類別、帳戶、備註和金額，再按儲存。記帳畫面按「＋ 存成常用」就能加；虛線的是你最近常記、還沒存的。' }));
   const addBtn = h('button', { class: 'btn block primary', onclick: () => openEditor(null), text: '＋ 新增常用記帳' });
   if (!S.templates.length) { wrap.append(h('div', { class: 'card' }, h('p', { class: 'note', style: { margin: 0 }, text: '還沒有常用記帳。填一次類別、帳戶和金額，再按上面的「＋ 存成常用」。' })), addBtn); return wrap; }
   wrap.append(addBtn);
@@ -325,7 +325,7 @@ function viewTemplates() {
   wrap.append(h('div', { class: 'list' }, S.templates.map((tp, i) => {
     const c = catMap.get(tp.cat);
     return h('div', { class: 'li' },
-      h('span', { text: tp.type === 'transfer' ? '🔁' : catGlyph(c) }),
+      tp.type === 'transfer' ? h('span', { class: 'tile none', text: '🔁' }) : catTile(c),
       h('button', { class: 'grow', style: { textAlign: 'left', background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit' }, onclick: () => editTemplate(tp) },
         h('div', { class: 'ellip', text: tp.name }),
         h('div', { class: 'small muted ellip', text: `${tp.type === 'transfer' ? '轉帳' : (SCOPE[tp.scope || 'per'] + '・' + (c ? c.name : '類別已刪除'))}，${accName(tp.acc)}${tp.amount ? '，' + money(tp.amount) : '，金額自己輸入'}` })),

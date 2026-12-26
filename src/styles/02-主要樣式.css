@@ -7,7 +7,7 @@
   --text:var(--ink);--text-2:var(--ink-2);--bg:var(--paper);
   /* 工作室＝藍、方形；個人＝橘、圓形。整個 App 都照這個規則 */
   --biz:#1B54E8;--per:#FF7A33;--biz-wash:#E3EBFF;--per-wash:#FFE8DB;
-  --biz-deep:#1B45B8;--per-deep:#A93C08;--on-biz:#fff;--on-per:#2B1000;
+  --biz-deep:#1B45B8;--per-deep:#A93C08;--biz-fill:#1B54E8;--per-fill:#FF7A33;--on-biz:#fff;--on-per:#2B1000;
   --red:#D1263B;--red-bar:#E5484D;--green:#13834A;--green-bar:#2EAA5E;
   --gain:var(--red);--gain-bar:var(--red-bar);--loss:var(--green);--loss-bar:var(--green-bar);
   --pos:var(--gain);--neg:var(--loss);--danger:#C42B2C;--alert:#A86200;--alert-bar:#E8A21A;
@@ -21,7 +21,7 @@
   color-scheme:dark;
   --paper:#0D0E11;--surface:#1A1C21;--surface-2:#24262C;--surface-3:#30333B;
   --ink:#ECEDF0;--ink-2:#A0A3AC;--hair:#2A2D34;--axis:#50545E;
-  --biz:#4478FF;--per:#FF8442;--biz-wash:#1C2A52;--per-wash:#46261A;--biz-deep:#A9C1FF;--per-deep:#FFB48F;
+  --biz:#4478FF;--per:#FF8442;--biz-wash:#1C2A52;--per-wash:#46261A;--biz-deep:#A9C1FF;--per-deep:#FFB48F;--biz-fill:#2857D8;--per-fill:#EE7030;
   --red:#FF6B6B;--red-bar:#F0555A;--green:#4CD07D;--green-bar:#38B96A;
   --danger:#eb6263;--alert:#F5B03A;--alert-bar:#E8A21A;--band:#0D0E11;
   --accent-ink:#10131A;--warn:#fbb315;
@@ -82,8 +82,8 @@ html.cm-intl{--gain:var(--green);--gain-bar:var(--green-bar);--loss:var(--red);-
 .seg button{padding:5px 13px;border-radius:999px;font-size:14px;color:var(--ink-2);white-space:nowrap;transition:background .15s,color .15s}
 .seg button.on{background:var(--surface);color:var(--ink);font-weight:650;box-shadow:0 1px 3px rgba(20,30,50,.12)}
 .seg.wide{display:flex}.seg.wide button{flex:1;padding:8px 6px}
-.seg.scope button.on.biz{background:var(--biz);color:var(--on-biz)}
-.seg.scope button.on.per{background:var(--per);color:var(--on-per)}
+.seg.scope button.on.biz{background:var(--biz-fill);color:var(--on-biz)}
+.seg.scope button.on.per{background:var(--per-fill);color:var(--on-per)}
 
 /* ---------- layout ---------- */
 main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
@@ -164,7 +164,6 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .acc-group{display:flex;justify-content:space-between;margin:12px -6px 2px;padding:6px 10px;border-radius:10px;background:var(--surface-2);font-size:12.5px;color:var(--ink-2)}.acc-group .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .acc-ic{width:42px;height:42px;border-radius:50%;background:var(--per-wash);color:var(--per-deep);display:flex;align-items:center;justify-content:center;font-size:21px;flex:none;position:relative}
 .acc-ic.biz{background:var(--biz-wash);color:var(--biz-deep);border-radius:13px}
-.acc-ic .own{display:none}
 .acc-bal{font-family:var(--num);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .grow{flex:1;min-width:0}
 .ellip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -204,6 +203,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .filters{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 .filters::-webkit-scrollbar{display:none}
 .chip{flex:none;padding:7px 14px;min-height:38px;border-radius:999px;background:var(--surface);border:1px solid transparent;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.card .chip:not(.on),.sheet .chip:not(.on){background:var(--surface-2)}
 .chip.on{background:var(--ink);color:var(--accent-ink);border-color:var(--ink)}
 .chip.on .dot{box-shadow:0 0 0 2px var(--surface)}
 .searchbox{display:flex;gap:8px;align-items:center;margin:2px 0 8px}
@@ -243,6 +243,9 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .li:first-child{border-top:0}
 .li .chev{color:var(--axis);font-size:20px;line-height:1}
 .tile{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none;color:#fff}
+.tile.none{background:var(--surface-2);color:var(--ink)}
+.tile.biz{background:var(--biz-wash);color:var(--biz-deep)}
+.tile.per{background:var(--per-wash);color:var(--per-deep);border-radius:50%}
 .li-label{font-size:18px;font-weight:750;color:var(--ink);padding:26px 6px 10px;display:flex;align-items:center}
 .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
 .field>span{font-size:12.5px;color:var(--ink-2)}
@@ -258,23 +261,25 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 #tabs button.on{color:var(--ink);font-weight:750}
 .ti-wrap{display:flex}
 /* 記一筆：左邊工作室藍、右邊個人橘，跟 App 的標誌一樣 */
-#fab{position:fixed;left:50%;bottom:calc(14px + var(--safe-b));margin-left:-33px;z-index:31;width:66px;height:66px;border-radius:20px 33px 33px 20px;background:linear-gradient(90deg,var(--biz) 50%,var(--per) 50%);color:#fff;
+#fab{position:fixed;left:50%;bottom:calc(14px + var(--safe-b));margin-left:-33px;z-index:31;width:66px;height:66px;border-radius:20px 33px 33px 20px;background:linear-gradient(90deg,var(--biz-fill) 50%,var(--per-fill) 50%);color:#fff;
   box-shadow:0 0 0 5px var(--surface),0 10px 20px -6px rgba(15,18,28,.45);display:flex;align-items:center;justify-content:center}
 #fab svg{width:32px;height:32px}
 #fab:active{transform:scale(.95)}
 
 /* ---------- 記帳本 / 錢包：左藍右橘的兩塊 ---------- */
-.duo{display:grid;grid-template-columns:1fr 1fr;margin:-14px calc(var(--gut) * -1) 0;position:relative;transition:grid-template-columns .28s cubic-bezier(.2,.8,.2,1)}
-.duo.biz{grid-template-columns:1.75fr 1fr}.duo.per{grid-template-columns:1fr 1.75fr}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:-14px calc(var(--gut) * -1) 0;position:relative;transition:grid-template-columns .28s cubic-bezier(.2,.8,.2,1)}
+.duo.biz{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}.duo.per{grid-template-columns:minmax(0,1fr) minmax(0,1.75fr)}
 .half{position:relative;min-width:0;height:216px;padding:16px 12px 0 16px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;overflow:hidden}
-.half.biz{background:var(--biz);color:var(--on-biz)}
-.half.per{background:var(--per);color:var(--on-per);padding-left:14px}
+.half.biz{background:var(--biz-fill);color:var(--on-biz)}
+.half.per{background:var(--per-fill);color:var(--on-per);padding-left:14px}
 .half .nm{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:800;white-space:nowrap}
 .half .nm .gl{font-size:19px}
 .half .k{font-size:13px;margin-top:14px;white-space:nowrap}
 .half .v{font-family:var(--num);font-weight:700;font-size:27px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .duo.biz .half.biz .v,.duo.per .half.per .v{font-size:clamp(36px,11.5vw,48px)}
-.half .v.long{font-size:21px}.duo.biz .half.biz .v.long,.duo.per .half.per .v.long{font-size:clamp(28px,8.6vw,36px)}
+.half .v.long{font-size:21px}.half .v.xl{font-size:15px!important}.duo.biz .half.biz .v.long,.duo.per .half.per .v.long{font-size:clamp(28px,8.6vw,36px)}
+.half .v.long{letter-spacing:-.3px}
+@media(max-width:379px){.half .v.long{font-size:18px}}
 .half .spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:78px;display:block}
 .half.biz .spark{fill:rgba(255,255,255,.34)}.half.per .spark{fill:rgba(110,35,0,.3)}
 .half .spark .now{fill:currentColor}
@@ -290,6 +295,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .hero{margin:-14px calc(var(--gut) * -1) 0;padding:6px max(18px,var(--gut)) 20px;background:var(--band);color:#fff}
 .hero .k{font-size:14px;color:rgba(255,255,255,.72)}
 .hero .v{font-family:var(--num);font-weight:700;font-size:clamp(44px,14vw,60px);line-height:1.05;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hero .v.long{font-size:clamp(26px,8.6vw,44px)}
 .hero .row{display:flex;gap:20px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:rgba(255,255,255,.72)}
 .hero .row b{font-family:var(--num);font-size:18px;color:#fff;margin-left:6px;font-variant-numeric:tabular-nums}
 .hero+.duo{margin-top:0}
@@ -327,8 +333,9 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .acc-manage.dragging{position:relative;z-index:3;background:var(--surface);box-shadow:0 10px 24px -10px rgba(10,20,40,.45);border-radius:12px;transition:none}
 .acc-manage.drop-before{box-shadow:inset 0 3px 0 var(--biz)}.acc-manage.drop-after{box-shadow:inset 0 -3px 0 var(--biz)}
 /* ---------- 圖表分析 ---------- */
-:root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647}
-@media (prefers-color-scheme:dark){:root{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
+/* 類別的顏色：避開工作室藍和個人橘，免得搞混 */
+:root{--s1:#0FA389;--s2:#8A5CE0;--s3:#CF9400;--s4:#D9478E;--s5:#4C9A1A;--s6:#0F93B8;--s7:#C7433A}
+@media (prefers-color-scheme:dark){:root{--s1:#12A98F;--s2:#8F7BF0;--s3:#C48C0A;--s4:#DE5A9B;--s5:#5BA32B;--s6:#1E9CC2;--s7:#E0605A}}
 .chart-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 2px;scrollbar-width:none}.chart-tabs::-webkit-scrollbar{display:none}
 .donut{display:flex;justify-content:center;padding:0 0 6px;margin:0 -8px}
 .donut svg{width:100%;max-width:400px;height:auto;display:block;overflow:visible}

@@ -412,7 +412,7 @@ function viewStocks() {
   if (S.holdings.length) wrap.append(h('div', { class: 'list' }, S.holdings.map(hd => {
     const x = holdingStats(hd);
     return h('button', { class: 'li', onclick: () => editHolding(hd) },
-      h('span', { class: 'tile', style: { background: hd.mkt === 'us' ? 'rgba(37,125,224,.14)' : 'rgba(220,60,60,.13)' }, text: hd.mkt === 'us' ? '美' : '台' }),
+      h('span', { class: 'tile none', text: hd.mkt === 'us' ? '美' : '台' }),
       h('span', { class: 'grow' }, h('div', { text: `${hd.sym}${hd.name ? ' ' + hd.name : ''}` }), h('div', { class: 'small muted', text: dcaText(hd) + (x.set ? `，${x.buys ? '約 ' : ''}${fmtShares(x.shares)} 股` : '，還沒填股數') })),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('right')));
   })));

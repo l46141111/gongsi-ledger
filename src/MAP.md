@@ -27,7 +27,7 @@
 | logic/20-年度固定支出.js | 12 | ANNUAL FIXED COSTS (年度固定支出) |
 | ui/21-設定.js | 8 | SETTINGS |
 | core/22-App鎖.js | 13 | App lock: PIN (salted SHA 256) +…；business lines |
-| ui/23-帳戶.js | 21 | accounts；投資項目: money lent or invested in … |
+| ui/23-帳戶.js | 20 | accounts；投資項目: money lent or invested in … |
 | logic/24-股票與定期定額.js | 43 | 股票庫存與定期定額 |
 | ui/25-類別.js | 7 | categories |
 | ui/26-預算.js | 37 | budget；recurring；訂單：卡拍拍、賣貨便… 出貨到撥款，撥款才記收入 |
