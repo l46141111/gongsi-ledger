@@ -70,18 +70,20 @@ function settleDone() {
     zeroBtn,
     h('button', { class: 'btn block', onclick: () => { closeSheet(); recordSettle(r); }, text: '金額或帳戶不一樣，自己填' })));
 }
-function flowMark(from, to) {
-  return h('span', { class: 'flow', 'aria-hidden': 'true' }, h('i', { style: { background: `var(--${from})` } }), icon('arrow', '0 0 16 12'), h('i', { style: { background: `var(--${to})` } }));
+function flowMark(to) {
+  // 工作室固定在左、個人在右（跟上面兩塊一樣），箭頭表示錢往哪邊走
+  const ar = icon('arrow'); if (to === 'biz') ar.setAttribute('class', 'back');
+  return h('span', { class: 'flow', 'aria-hidden': 'true' }, h('i', { class: 'biz', style: { background: 'var(--biz)' } }), ar, h('i', { class: 'per', style: { background: 'var(--per)' } }));
 }
 function settleBridge() {
   const hasBiz = liveAccounts().some(a => a.owner === 'biz');
   const act = (label, primary, fn) => h('span', { class: 'btn sm go' + (primary ? ' primary' : ''), role: 'button', tabindex: 0, onclick: e => { e.stopPropagation(); fn(); }, text: label });
-  if (!hasBiz) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per', 'biz'),
+  if (!hasBiz) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('biz'),
     h('span', { class: 'what' }, '還要轉多少進公司帳', h('span', { class: 'small', style: { display: 'block' }, text: '先指定哪個帳戶是公司的' })), act('設定', false, openSettlement));
   const r = settlement();
-  if (Math.abs(r.due) < 0.005) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per', 'biz'), h('span', { class: 'what' }, '公司帳和個人帳已經對清', h('b', { text: money(0) })), act('明細', false, openSettlement));
-  if (r.due > 0) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per', 'biz'), h('span', { class: 'what' }, '還要轉入公司帳', h('b', { text: money(r.due) })), act('已經轉好了', true, settleDone));
-  return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('biz', 'per'), h('span', { class: 'what' }, '公司帳要還你', h('b', { text: money(-r.due) })), act('已經轉好了', false, settleDone));
+  if (Math.abs(r.due) < 0.005) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('biz'), h('span', { class: 'what' }, '公司帳和個人帳已經對清', h('b', { text: money(0) })), act('明細', false, openSettlement));
+  if (r.due > 0) return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('biz'), h('span', { class: 'what' }, '還要轉入公司帳', h('b', { text: money(r.due) })), act('已經轉好了', true, settleDone));
+  return h('button', { class: 'bridge', onclick: openSettlement }, flowMark('per'), h('span', { class: 'what' }, '公司帳要還你', h('b', { text: money(-r.due) })), act('已經轉好了', false, settleDone));
 }
 function openSettlement() {
   const bizAccs = liveAccounts().filter(a => a.owner === 'biz');
@@ -157,7 +159,7 @@ function cardPaid(a, bill, key) {
       h('div', { class: 'list' }, from.map(x => h('button', { class: 'li', type: 'button', onclick: () => {
         const t = { id: uid(), type: 'transfer', amount: bill, acc: x.id, to: a.id, cat: null, note: '繳卡費', date: todayStr(), created: Date.now(), batch: null, rec: null };
         closeSheet(); remDo(`已記從${x.name}繳卡費`, () => { S.txns.push(t); remSet(key, true); }, () => { S.txns = S.txns.filter(y => y.id !== t.id); remSet(key, false); });
-      } }, h('span', { text: ACC_EMOJI[x.type] }), h('span', { class: 'grow', text: x.name }), h('span', { class: 'chev', text: '›' }))))) : null,
+      } }, accTile(x), h('span', { class: 'grow', text: x.name }), h('span', { class: 'chev', text: '›' }))))) : null,
     h('button', { class: 'btn block', style: { marginTop: '14px' }, onclick: () => { closeSheet(); remHide(key, `${a.name}這期不再提醒`); }, text: '不用記，只關掉提醒' }),
     h('p', { class: 'note small', style: { margin: '6px 4px 0' }, text: '只關掉提醒的話，App 裡還是欠這筆卡費，下一期會一起算進去。' })));
 }
@@ -210,7 +212,7 @@ function remindersCard() {
   const items = reminders();
   if (!items.length) return null;
   return h('section', { class: 'card rem-card' },
-    h('div', { class: 'small muted', text: '提醒' }),
+    h('div', { class: 'tag' }, '提醒', h('span', { class: 'cnt', text: String(items.length) })),
     items.map(o => h('div', { class: 'rem-row' },
       h('button', { class: 'rem-main', type: 'button', onclick: o.tap },
         h('span', { class: 'rem-ic', 'aria-hidden': 'true', text: o.icon }),
@@ -379,7 +381,7 @@ function accRow(a, bal) {
   const vst = a.type === 'venture' ? ventureStats(a) : null;
   const sub = vst ? `借款還剩 ${money(vst.loanLeft)}，入股 ${money(vst.equity)}` : a.type === 'credit' ? cardLine(a) : [a.owner === 'biz' ? '工作室帳戶' : '', S.holdings.some(x => x.pay === a.id) ? '定期定額扣款' : '', a.exclude ? '不計資產' : ''].filter(Boolean).join('，');
   return h('button', { class: 'acc-row', onclick: () => a.type === 'venture' ? goList({ acc: a.id }) : accountSheet(a) },
-    h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
+    accTile(a),
     h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), sub ? h('div', { class: 'small muted ellip', text: sub }) : null),
     h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) }));
 }
@@ -391,11 +393,16 @@ function viewWallet() {
   const debts = counted.reduce((sm, a) => sm + Math.min(0, bal.get(a.id) || 0), 0);
   const nw = assets + debts, stv = stocksValue();
   const wrap = h('div', { class: 'stack' });
-  wrap.append(h('section', { class: 'card wallet-sum', 'aria-label': '淨資產' },
-    h('div', { class: 'bs-label', style: { marginTop: 0 }, text: '淨資產' }),
-    h('div', { class: 'bs-big' + (nw < 0 ? ' neg' : ''), text: money(nw) }),
-    h('div', { class: 'bs-row' }, h('span', {}, '資產', h('b', { text: money(assets) })), h('span', {}, '負債', h('b', { class: debts < 0 ? 'exp' : '', text: money(-debts) }))),
-    stv ? h('div', { class: 'small muted', style: { marginTop: '6px' }, text: `另有股票市值 ${money(Math.round(stv))}，加起來 ${money(Math.round(nw + stv))}` }) : null));
+  wrap.append(h('section', { class: 'hero', 'aria-label': '淨資產' },
+    h('div', { class: 'k', text: '淨資產' }),
+    h('div', { class: 'v' + (money(nw).length > 11 ? ' long' : ''), text: money(nw) }),
+    h('div', { class: 'row' }, h('span', {}, '資產', h('b', { text: money(assets) })), h('span', {}, '負債', h('b', { text: money(-debts) }))),
+    stv ? h('div', { class: 'k', style: { marginTop: '6px' }, text: `另有股票市值 ${money(Math.round(stv))}，加起來 ${money(Math.round(nw + stv))}` }) : null));
+  if (live.some(a => a.owner === 'biz')) {   // 錢放在公司帳戶還是個人帳戶
+    const own = k => r2(counted.filter(a => (a.owner === 'biz') === (k === 'biz')).reduce((sm, a) => sm + (bal.get(a.id) || 0), 0));
+    const half = (k, ic, name) => { const txt = money(own(k)); return h('div', { class: 'half ' + k }, h('span', { class: 'nm' }, ic, name), h('span', { class: 'v' + longCls(txt), style: { marginTop: '10px' }, text: txt })); };
+    wrap.append(h('div', { class: 'duo money' }, half('biz', '🏪', '公司帳戶'), half('per', '🏠', '個人帳戶')));
+  }
   wrap.append(settleBridge());
   const vcard = venturesCard();
   const typeOrder = [...new Set(live.map(a => a.type))];

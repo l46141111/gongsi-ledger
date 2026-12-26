@@ -220,7 +220,7 @@ function openEditor(t0, preset = {}) {
           if (which === 'to') st.to = a.id; else { st.acc = a.id; if (st.to === a.id) st.to = null; fixDefaults(); }
           close(); draw();
         } },
-          h('span', { class: 'acc-ic' + (a.owner === 'biz' ? ' biz' : '') }, ACC_EMOJI[a.type] || '👛', a.owner === 'biz' ? h('span', { class: 'own' }) : null),
+          accTile(a),
           h('span', { class: 'grow' }, h('div', { class: 'ellip', text: a.name }), a.owner === 'biz' ? h('div', { class: 'small muted', text: '工作室帳戶' }) : null),
           h('span', { class: 'acc-bal ' + (b < 0 ? 'neg' : ''), text: money(b) }),
           h('span', { class: 'chk-mark', 'aria-hidden': 'true', text: on ? '✓' : '' }));
@@ -273,6 +273,7 @@ function openEditor(t0, preset = {}) {
   }
   function draw() {
     scroll.replaceChildren();
+    root.dataset.scope = st.type === 'transfer' ? '' : st.scope;
     if (preset.fixed) scroll.append(h('div', { class: 'dca-box', style: { marginTop: 0 } },
       seg([['monthly', '每月'], ['weekly', '每週'], ['yearly', '每年']], st.rep, v => { st.rep = v; draw(); }, 'wide'),
       h('div', { style: { height: '8px' } }),

@@ -32,7 +32,7 @@ async function cloudOpen(text, pass, key) {
 }
 /* ============ boot ============ */
 $('#fab').addEventListener('click', () => openEditor(null));
-$('#fab').replaceChildren(icon('plus'), h('span', { text: '記一筆' }));
+$('#fab').replaceChildren(icon('plus'));
 async function boot() {
   let fromIdb = null, idbFailed = false, fromLs = null;
   try { fromIdb = await idbGet('state'); } catch (e) { console.warn(e); idbFailed = true; }
