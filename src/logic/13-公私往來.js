@@ -227,8 +227,9 @@ function goalsCard() {
   for (const g of S.goals) card.append(goalRow(g, bal));
   return card;
 }
+const goalSaved = (g, bal) => g.acc && accMap.has(g.acc) ? (bal.get(g.acc) || 0) : (+g.saved || 0);
 function goalRow(g, bal) {
-  const cur = g.acc && accMap.has(g.acc) ? (bal.get(g.acc) || 0) : (+g.saved || 0);
+  const cur = goalSaved(g, bal);
   const pct = g.target > 0 ? Math.max(0, Math.min(100, cur / g.target * 100)) : 0;
   const left = Math.max(0, g.target - cur);
   let hint = left <= 0 ? '已達成 🎉' : `還差 ${money(left)}`;

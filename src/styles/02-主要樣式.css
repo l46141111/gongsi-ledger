@@ -282,6 +282,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 @media(max-width:379px){.half .v.long{font-size:18px}}
 .half .foot{margin-top:auto;width:100%;display:block;font-size:13px;line-height:18px;font-weight:700}
 .half .foot i{display:block;height:10px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.26);margin-bottom:8px}
+.half .foot>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .half.per .foot i{background:rgba(70,22,0,.2)}
 .half .foot i i,.half.per .foot i i{background:currentColor;margin:0}
 /* 「看全部」在放大那塊的右上角，跟名稱同一排；外框 44px 好按，看得到的只有裡面那顆 */

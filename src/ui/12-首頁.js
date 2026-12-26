@@ -18,14 +18,17 @@ function bookSummary() {
   const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
   const half = (k, ic, label, txt, foot) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${label} ${txt}，${foot.text}`, onclick: () => setScope(sc === k ? 'all' : k) },
     h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: label }), h('span', { class: 'v' + longCls(txt), text: txt }), halfFoot(foot));
-  /* 一打開不要先看到花了多少（Wei 2026/12/26）：個人那塊只放還能花多少，花掉的金額收在下面「收入和支出」裡 */
+  /* 一打開不要先看到花了多少，也不要寫還能花多少（Wei 2026/12/26：會覺得還有很多錢可以花就存不下錢）：
+     個人那塊放第一個還沒達成的存錢目標，沒有目標就放這段期間記了幾天帳。金額都收在下面「收入和支出」裡 */
   const months = p.mode === 'month' ? 1 : 12, budget = S.budgets.perTotal * months, goal = S.budgets.bizGoal * months;
   const [ra, rb] = periodRange(p), td = todayStr();
   const daysLeft = td > rb ? 0 : Math.round((new Date(rb) - new Date(td < ra ? ra : td)) / 864e5) + 1;
-  const left = budget - perExp, days = daysLeft ? `還有 ${daysLeft} 天` : '';
-  const perHead = !(budget > 0) ? [word + '記了', sum.per.n + ' 筆', { text: '設預算看還能花多少' }]
-    : left > 0 || S.settings.hide ? [daysLeft ? word + '還能花' : '預算剩下', money(left), { ratio: left / budget, text: days || `剩 ${Math.max(1, Math.floor(left / budget * 100))}%` }]
-      : [word + '預算', '用完了', { ratio: 0, text: days || '這段期間結束了' }];
+  const left = budget - perExp;
+  const bal = balances(), saves = S.goals.filter(g => g.target > 0 && (accMap.get(g.acc) || {}).owner !== 'biz').map(g => ({ g, ratio: goalSaved(g, bal) / g.target }));
+  const save1 = saves.find(x => x.ratio < 1) || saves[0];
+  const logDays = new Set(inRange([ra, rb]).filter(t => t.type !== 'transfer' && scopeOf(t) === 'per').map(t => t.date)).size;
+  const perHead = save1 ? ['存錢目標', S.settings.hide ? '••••' : save1.ratio >= 1 ? '達成了' : Math.max(0, Math.floor(save1.ratio * 100)) + '%', { ratio: save1.ratio, text: save1.g.name, keep: true }]
+    : [word + '記帳', logDays + ' 天', { text: `記了 ${sum.per.n} 筆` }];
   const bizFoot = goal > 0 ? { ratio: sum.biz.inc / goal, text: sum.biz.inc >= goal ? '營收目標達成' : `營收目標 ${Math.floor(sum.biz.inc / goal * 100)}%` } : { text: `記了 ${sum.biz.n} 筆` };
   const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
     half('biz', '🏪', word + '損益', money(profit, { sign: profit > 0 }), bizFoot), half('per', '🏠', ...perHead),
@@ -41,12 +44,12 @@ function bookSummary() {
     sc === 'biz' && inc > 0 ? fig('毛利率', Math.round(net / inc * 1000) / 10 + '%') : null),
     sc !== 'biz' && sum.invest > 0 ? h('div', { class: 'small muted', style: { marginTop: '8px' }, text: `另外投資 ${money(sum.invest)}（ETF 定期定額這類，不算支出）` }) : null);
   if (sc !== 'biz' && budget > 0) {
-    card.append(budgetBar(left < 0 ? '個人預算超過' : '個人預算還能花', Math.abs(left), left > 0 && daysLeft ? `每天 ${money(Math.floor(left / daysLeft))}` : '',
+    card.append(budgetBar(left < 0 ? '個人預算超過' : '個人預算用了', left < 0 ? money(-left) : S.settings.hide ? '••••' : Math.floor(perExp / budget * 100) + '%',
       `已花 ${money(perExp)} / ${money(budget)}${daysLeft ? `，還有 ${daysLeft} 天` : ''}`, perExp / budget, left < 0 ? 'var(--alert-bar)' : 'var(--per)', left < 0));
   }
   if (sc === 'biz' && goal > 0) {
     const more = goal - sum.biz.inc;
-    card.append(budgetBar(more > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(more), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
+    card.append(budgetBar(more > 0 ? '營收目標還差' : '營收目標已達成，多了', money(Math.abs(more)), `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
   }
   const open = !!U.sumOpen;
   return h('div', { class: 'stack' }, duo, h('section', { class: 'card book-sum' },
@@ -55,16 +58,16 @@ function bookSummary() {
 }
 /* 金額太長就縮小，才不會被切掉 */
 const longCls = txt => txt.length > 14 ? ' long xl' : txt.length > 9 ? ' long' : '';
-function budgetBar(label, amt, right, sub, ratio, color, over) {
+function budgetBar(label, val, sub, ratio, color, over) {
   return h('div', { class: 'budget' },
-    h('div', { class: 'top' }, h('span', { class: over ? 'alert' : '' }, label, h('b', { text: money(amt) })), right ? h('span', { class: 'muted', text: right }) : null),
+    h('div', { class: 'top' }, h('span', { class: over ? 'alert' : '' }, label, h('b', { text: val }))),
     h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%', background: color } })),
     h('div', { class: 'small muted', text: sub }));
 }
 /* 色塊下半部：一條進度加一行字，不寫金額 */
-function halfFoot({ ratio, text }) {
+function halfFoot({ ratio, text, keep }) {
   return h('span', { class: 'foot' }, ratio == null || S.settings.hide ? null : h('i', {}, h('i', { style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%' } })),
-    h('span', { text: S.settings.hide && ratio != null ? '' : text }));
+    h('span', { text: S.settings.hide && ratio != null && !keep ? '' : text }));
 }
 function bookList() {
   const f = U.f, p = U.period;
