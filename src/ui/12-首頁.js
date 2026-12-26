@@ -17,10 +17,10 @@ function bookSummary() {
   const setScope = v => { U.duoFrom = sc; f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
   const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
   const half = (k, ic, label, txt) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${word}${label} ${txt}`, onclick: () => setScope(sc === k ? 'all' : k) },
-    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), sparkBars(k));
+    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), topCats(k, sum[k]));
   const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
     half('biz', '🏪', '損益', money(profit, { sign: profit > 0 })), half('per', '🏠', '支出', money(perExp)),
-    sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all'), text: '看全部' }) : null);
+    sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all') }, h('span', { text: '看全部' })) : null);
   if (U.duoFrom) { U.duoFrom = null; requestAnimationFrame(() => requestAnimationFrame(() => { duo.className = 'duo ' + sc; })); }
   const inc = sc === 'all' ? sum.biz.inc + sum.per.inc : sum[sc].inc;
   const exp = sc === 'all' ? sum.biz.exp + sum.per.exp : sum[sc].exp;
@@ -43,7 +43,7 @@ function bookSummary() {
     const goal = S.budgets.bizGoal * months, left = goal - sum.biz.inc;
     card.append(budgetBar(left > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(left), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
   }
-  return h('div', { class: 'stack' }, duo, h('div', { style: sc === 'all' ? null : { paddingTop: '20px' } }, card));
+  return h('div', { class: 'stack' }, duo, card);
 }
 /* 金額太長就縮小，才不會被切掉 */
 const longCls = txt => txt.length > 14 ? ' long xl' : txt.length > 9 ? ' long' : '';
@@ -53,20 +53,12 @@ function budgetBar(label, amt, right, sub, ratio, color, over) {
     h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%', background: color } })),
     h('div', { class: 'small muted', text: sub }));
 }
-/* 色塊底下的小長條：工作室是每天收入，個人是每天支出（看整年時改成每個月） */
-function sparkBars(k) {
-  const p = U.period, year = p.mode === 'year', kind = k === 'biz' ? 'income' : 'expense', [a, b] = periodRange(p), vals = new Map();
-  if (year) for (let i = 1; i <= 12; i++) vals.set(i, 0); else for (let d = a, g = 0; d <= b && g < 40; d = addDays(d, 1), g++) vals.set(d, 0);
-  for (const t of inRange([a, b])) {
-    if (t.type !== kind || scopeOf(t) !== k || sepOf(t) || isInvest(t)) continue;
-    const key = year ? fiscalOf(t.date).m : t.date; if (vals.has(key)) vals.set(key, vals.get(key) + t.amount);
-  }
-  const max = Math.max(...vals.values()), n = vals.size, td = todayStr(), f = fiscalOf(td), cur = year ? (f.y === p.y ? f.m : 0) : td;
-  const svg = sv('svg', { class: 'spark', viewBox: `0 0 ${n} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  if (max <= 0 || S.settings.hide) return svg;
-  let i = 0;
-  for (const [key, v] of vals) { const ht = v > 0 ? Math.max(5, v / max * 100) : 2.5; svg.append(sv('rect', { x: i + .1, y: 100 - ht, width: .8, height: ht, class: key === cur ? 'now' : null })); i++; }
-  return svg;
+/* 色塊下半部：這段期間花最多的兩個類別，細條是占那一邊總額的比例 */
+function topCats(k, sum) {
+  const top = [...sum.ce].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2), name = k === 'biz' ? '成本' : '支出';
+  return h('span', { class: 'top2' }, h('span', { class: 'hd', text: top.length ? name + '最多' : '還沒有' + name }),
+    top.map(([id, v]) => h('span', { class: 'ln' }, h('span', { class: 'n', text: catName(id) }), h('b', { class: money(v).length > 9 ? 'long' : null, text: money(v) }),
+      h('i', {}, S.settings.hide ? null : h('i', { style: { width: Math.min(100, v / sum.exp * 100) + '%' } })))));
 }
 function bookList() {
   const f = U.f, p = U.period;

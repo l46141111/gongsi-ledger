@@ -5,7 +5,7 @@
 | 檔案 | KB | 裡面的段落 |
 | --- | --- | --- |
 | shell/01-開頭.html | 1 |  |
-| styles/02-主要樣式.css | 27 | top bar；layout；category bars；accounts；transactions；filters；calendar；buttons；settings；tab bar & add button；記帳本 / 錢包：左藍右橘的兩塊；圖表分析；sheet |
+| styles/02-主要樣式.css | 28 | top bar；layout；category bars；accounts；transactions；filters；calendar；buttons；settings；tab bar & add button；記帳本 / 錢包：左藍右橘的兩塊；圖表分析；sheet |
 | styles/03-記帳輸入樣式.css | 12 | editor；charts；tables；photos；lock |
 | shell/04-畫面外框.html | 1 |  |
 | core/05-開頭.js | 1 |  |

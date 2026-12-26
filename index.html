@@ -287,7 +287,7 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 /* ---------- 記帳本 / 錢包：左藍右橘的兩塊 ---------- */
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:-14px calc(var(--gut) * -1) 0;position:relative;transition:grid-template-columns .28s cubic-bezier(.2,.8,.2,1)}
 .duo.biz{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}.duo.per{grid-template-columns:minmax(0,1fr) minmax(0,1.75fr)}
-.half{position:relative;min-width:0;height:216px;padding:16px 12px 0 16px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;overflow:hidden}
+.half{position:relative;min-width:0;height:236px;padding:16px 14px 16px 16px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;overflow:hidden}
 .half.biz{background:var(--biz-fill);color:var(--on-biz)}
 .half.per{background:var(--per-fill);color:var(--on-per);padding-left:14px}
 .half .nm{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:800;white-space:nowrap}
@@ -298,10 +298,21 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .half .v.long{font-size:21px}.half .v.xl{font-size:15px!important}.duo.biz .half.biz .v.long,.duo.per .half.per .v.long{font-size:clamp(28px,8.6vw,36px)}
 .half .v.long{letter-spacing:-.3px}
 @media(max-width:379px){.half .v.long{font-size:18px}}
-.half .spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:78px;display:block}
-.half.biz .spark{fill:rgba(255,255,255,.34)}.half.per .spark{fill:rgba(110,35,0,.3)}
-.half .spark .now{fill:currentColor}
-.duo-all{position:absolute;bottom:-22px;right:max(16px,var(--gut));z-index:2;height:44px;padding:0 18px;border-radius:22px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:750;box-shadow:0 6px 16px -6px rgba(15,18,28,.45)}
+.half .top2{margin-top:auto;min-height:84px;width:100%;display:block;font-size:13px;line-height:18px}
+.half .top2 .hd{display:block;font-size:12px}
+.half .top2 .ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;margin-top:7px}
+.half .top2 .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.half .top2 b{font-family:var(--num);font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.half .top2 b.long{font-size:12px}
+.half .top2 i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.26)}
+.half.per .top2 i{background:rgba(70,22,0,.2)}
+.half .top2 .ln>i{grid-column:1/-1}
+.half .top2 i i,.half.per .top2 i i{background:currentColor}
+/* 「看全部」在放大那塊的右上角，跟名稱同一排；外框 44px 好按，看得到的只有裡面那顆 */
+.duo-all{position:absolute;top:5px;right:calc(max(16px,var(--gut)) - 4px);z-index:2;height:44px;padding:0 4px;display:flex;align-items:center;font-size:13px;font-weight:750}
+.duo-all span{padding:6px 12px;border-radius:15px;background:var(--on-per);color:var(--per-fill);line-height:18px}
+.duo.biz .duo-all{right:calc(36.4% + 8px)}
+.duo.biz .duo-all span{background:var(--on-biz);color:var(--biz-fill)}
 .figs{display:flex;gap:10px 24px;flex-wrap:wrap}
 .figs>div{min-width:0}
 .figs .k{font-size:13px;color:var(--ink-2)}
@@ -1353,10 +1364,10 @@ function bookSummary() {
   const setScope = v => { U.duoFrom = sc; f.scope = v; f.cat = null; f.line = null; f.day = null; render({ keep: true }); };
   const profit = r2(sum.biz.inc - sum.biz.exp), perExp = sum.per.exp;
   const half = (k, ic, label, txt) => h('button', { class: 'half ' + k, type: 'button', 'aria-pressed': sc === k ? 'true' : 'false', 'aria-label': `${SCOPE[k]}，${word}${label} ${txt}`, onclick: () => setScope(sc === k ? 'all' : k) },
-    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), sparkBars(k));
+    h('span', { class: 'nm' }, ic, SCOPE[k]), h('span', { class: 'k', text: word + label }), h('span', { class: 'v' + longCls(txt), text: txt }), topCats(k, sum[k]));
   const duo = h('div', { class: 'duo ' + (U.duoFrom || sc) },
     half('biz', '🏪', '損益', money(profit, { sign: profit > 0 })), half('per', '🏠', '支出', money(perExp)),
-    sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all'), text: '看全部' }) : null);
+    sc !== 'all' ? h('button', { class: 'duo-all', type: 'button', onclick: () => setScope('all') }, h('span', { text: '看全部' })) : null);
   if (U.duoFrom) { U.duoFrom = null; requestAnimationFrame(() => requestAnimationFrame(() => { duo.className = 'duo ' + sc; })); }
   const inc = sc === 'all' ? sum.biz.inc + sum.per.inc : sum[sc].inc;
   const exp = sc === 'all' ? sum.biz.exp + sum.per.exp : sum[sc].exp;
@@ -1379,7 +1390,7 @@ function bookSummary() {
     const goal = S.budgets.bizGoal * months, left = goal - sum.biz.inc;
     card.append(budgetBar(left > 0 ? '營收目標還差' : '營收目標已達成，多了', Math.abs(left), '', `已收 ${money(sum.biz.inc)} / ${money(goal)}`, sum.biz.inc / goal, 'var(--biz)'));
   }
-  return h('div', { class: 'stack' }, duo, h('div', { style: sc === 'all' ? null : { paddingTop: '20px' } }, card));
+  return h('div', { class: 'stack' }, duo, card);
 }
 /* 金額太長就縮小，才不會被切掉 */
 const longCls = txt => txt.length > 14 ? ' long xl' : txt.length > 9 ? ' long' : '';
@@ -1389,20 +1400,12 @@ function budgetBar(label, amt, right, sub, ratio, color, over) {
     h('div', { class: 'ptrack' }, h('div', { class: 'pfill', style: { width: Math.max(0, Math.min(100, ratio * 100)) + '%', background: color } })),
     h('div', { class: 'small muted', text: sub }));
 }
-/* 色塊底下的小長條：工作室是每天收入，個人是每天支出（看整年時改成每個月） */
-function sparkBars(k) {
-  const p = U.period, year = p.mode === 'year', kind = k === 'biz' ? 'income' : 'expense', [a, b] = periodRange(p), vals = new Map();
-  if (year) for (let i = 1; i <= 12; i++) vals.set(i, 0); else for (let d = a, g = 0; d <= b && g < 40; d = addDays(d, 1), g++) vals.set(d, 0);
-  for (const t of inRange([a, b])) {
-    if (t.type !== kind || scopeOf(t) !== k || sepOf(t) || isInvest(t)) continue;
-    const key = year ? fiscalOf(t.date).m : t.date; if (vals.has(key)) vals.set(key, vals.get(key) + t.amount);
-  }
-  const max = Math.max(...vals.values()), n = vals.size, td = todayStr(), f = fiscalOf(td), cur = year ? (f.y === p.y ? f.m : 0) : td;
-  const svg = sv('svg', { class: 'spark', viewBox: `0 0 ${n} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  if (max <= 0 || S.settings.hide) return svg;
-  let i = 0;
-  for (const [key, v] of vals) { const ht = v > 0 ? Math.max(5, v / max * 100) : 2.5; svg.append(sv('rect', { x: i + .1, y: 100 - ht, width: .8, height: ht, class: key === cur ? 'now' : null })); i++; }
-  return svg;
+/* 色塊下半部：這段期間花最多的兩個類別，細條是占那一邊總額的比例 */
+function topCats(k, sum) {
+  const top = [...sum.ce].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2), name = k === 'biz' ? '成本' : '支出';
+  return h('span', { class: 'top2' }, h('span', { class: 'hd', text: top.length ? name + '最多' : '還沒有' + name }),
+    top.map(([id, v]) => h('span', { class: 'ln' }, h('span', { class: 'n', text: catName(id) }), h('b', { class: money(v).length > 9 ? 'long' : null, text: money(v) }),
+      h('i', {}, S.settings.hide ? null : h('i', { style: { width: Math.min(100, v / sum.exp * 100) + '%' } })))));
 }
 function bookList() {
   const f = U.f, p = U.period;
