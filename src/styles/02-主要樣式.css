@@ -40,6 +40,9 @@ html,body{margin:0;background:var(--paper);color:var(--ink);
 html,body{height:100%;overflow:hidden}
 html{touch-action:manipulation}
 body{display:flex;flex-direction:column;height:100dvh}
+/* iPhone 主畫面 App 直著打開時，畫面會少一個狀態列的高度，選單下面多一塊黑色。外框用 100vh，iOS 才會把畫面撐到底
+   （做法和量測：github.com/LivingSparks10/ios-pwa-status-bar-gap）。Safari 分頁裡不能用，會被工具列擋住 */
+@media (display-mode:standalone),(display-mode:fullscreen){html,body{height:100vh}}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 input,select,textarea{font-size:16px;background:var(--surface-2);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:10px 12px;width:100%;min-width:0}
@@ -309,7 +312,8 @@ main{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;ove
 .hero .row{display:flex;gap:20px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:rgba(255,255,255,.72)}
 .hero .row b{font-family:var(--num);font-size:18px;color:#fff;margin-left:6px;font-variant-numeric:tabular-nums}
 .hero+.duo{margin-top:0}
-.duo.money .half{height:112px}
+.duo.money .half{height:112px;padding-bottom:0}
+.duo.money .half .who{font-size:12px;line-height:16px;margin-top:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero.tabs{padding:0 0 14px}
 .hero.tabs .chart-tabs{padding:0 max(14px,var(--gut))}
 .hero.tabs .chip{background:rgba(255,255,255,.14);color:#fff}

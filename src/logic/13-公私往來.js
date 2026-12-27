@@ -400,8 +400,12 @@ function viewWallet() {
     h('div', { class: 'row' }, h('span', {}, '資產', h('b', { text: money(assets) })), h('span', {}, '負債', h('b', { text: money(-debts) }))),
     stv ? h('div', { class: 'k', style: { marginTop: '6px' }, text: `另有股票市值 ${money(Math.round(stv))}，加起來 ${money(Math.round(nw + stv))}` }) : null));
   if (live.some(a => a.owner === 'biz')) {   // 錢放在公司帳戶還是個人帳戶
-    const own = k => r2(counted.filter(a => (a.owner === 'biz') === (k === 'biz')).reduce((sm, a) => sm + (bal.get(a.id) || 0), 0));
-    const half = (k, ic, name) => { const txt = money(own(k)); return h('div', { class: 'half ' + k }, h('span', { class: 'nm' }, ic, name), h('span', { class: 'v' + longCls(txt), style: { marginTop: '10px' }, text: txt })); };
+    // 這兩塊是「戶頭裡有多少」，設成「不計資產」的帳戶也要算，不然公司帳戶會寫成 0；淨資產照舊不算它們
+    const half = (k, ic, name) => {
+      const accs = live.filter(a => a.type !== 'venture' && (a.owner === 'biz') === (k === 'biz')), txt = money(r2(accs.reduce((sm, a) => sm + (bal.get(a.id) || 0), 0)));
+      return h('div', { class: 'half ' + k }, h('span', { class: 'nm' }, ic, name), h('span', { class: 'v' + longCls(txt), style: { marginTop: '10px' }, text: txt }),
+        h('span', { class: 'who', text: (accs.length === 1 ? accs[0].name : `${accs.length} 個帳戶`) + (accs.some(a => a.exclude) ? '（含不計資產）' : '') }));
+    };
     wrap.append(h('div', { class: 'duo money' }, half('biz', '🏪', '公司帳戶'), half('per', '🏠', '個人帳戶')));
   }
   wrap.append(settleBridge());
